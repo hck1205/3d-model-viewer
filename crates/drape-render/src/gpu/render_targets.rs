@@ -32,8 +32,16 @@ impl RenderTargets {
         self.sample_count
     }
 
-    pub fn depth_view(&self) -> &wgpu::TextureView {
-        &self.depth
+    /// Depth attachment cleared to the far plane, which is 0.0 with reverse-Z.
+    pub fn depth_attachment(&self) -> wgpu::RenderPassDepthStencilAttachment<'_> {
+        wgpu::RenderPassDepthStencilAttachment {
+            view: &self.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(0.0),
+                store: wgpu::StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }
     }
 
     /// Colour attachment that renders (and resolves, with MSAA) into `output`.

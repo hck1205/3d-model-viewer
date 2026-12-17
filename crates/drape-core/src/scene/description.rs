@@ -31,6 +31,10 @@ impl Scene {
         self.colorways.get(id.0 as usize).map(String::as_str)
     }
 
+    pub fn has_colorway(&self, id: ColorwayId) -> bool {
+        (id.0 as usize) < self.colorways.len()
+    }
+
     /// The colorway after `current`, wrapping back to "no colorway" (the defaults).
     pub fn next_colorway(&self, current: Option<ColorwayId>) -> Option<ColorwayId> {
         let next_index = current.map_or(0, |id| id.0 + 1);
@@ -104,6 +108,13 @@ mod tests {
             ..Scene::default()
         };
         assert!(scene.bounds().is_empty());
+    }
+
+    #[test]
+    fn only_listed_colorways_exist() {
+        let scene = scene_with_colorways(2);
+        assert!(scene.has_colorway(ColorwayId(1)));
+        assert!(!scene.has_colorway(ColorwayId(2)));
     }
 
     #[test]

@@ -10,34 +10,41 @@
 | `drape-core` | 씬·지오메트리·머티리얼·컬러웨이·카메라 도메인 모델. GPU/파일 포맷 무관 | glam |
 | `drape-assets` | glTF 2.0 임포터 → `Scene` | core, gltf |
 | `drape-render` | wgpu 렌더러 (패브릭 PBR, 컬러웨이 전환) | core, wgpu |
-| `drape-web` | WASM 바인딩 — JS에 엔진 API 노출 (DOM 미관여) | core, assets, render |
-| `drape-viewer` | 네이티브 데스크톱 뷰어 (winit, 개발용) | core, assets, render |
+| `drape-viewer` | 플랫폼 무관 뷰어 파사드 `GarmentViewer` — 로딩·카메라·컬러웨이·온디맨드 렌더링 | core, assets, render |
+| `drape-web` | WASM 바인딩 — JS 타입 ↔ `GarmentViewer` 변환만 (DOM 미관여) | core, viewer |
+| `drape-desktop` | 네이티브 데스크톱 앱 (winit, 개발·디버깅용) | core, assets, viewer |
+
+웹과 데스크톱은 같은 `GarmentViewer`를 쓰며, 플랫폼 이벤트를 그 호출로 번역하는 일만 한다.
 
 ```
 crates/
 ├── drape-core/src/
 │   ├── camera/      orbit · projection · smoothing · turntable · view
 │   ├── geometry/    vertex · bounds · normals · mesh
-│   ├── material/    pbr · fabric(sheen) · alpha · texture
-│   └── scene/       description · colorway · ids · instance
+│   ├── material/    pbr · channel · fabric(sheen) · alpha · texture · uv_transform
+│   ├── scene/       description · colorway · ids · instance
+│   └── time/        frame_timer
 ├── drape-assets/src/
-│   ├── gltf_import/ meshes · materials · textures · instances · colorways · sheen
+│   ├── gltf_import/ meshes · materials · textures · texture_references · texture_transform · instances · colorways · sheen
 │   └── pixels/      RGBA8 변환
+├── drape-assets/tests/  glTF 픽스처 기반 임포터 통합 테스트 (geometry · material · texture · scene)
 ├── drape-render/src/
 │   ├── gpu/         context · surface · render_targets
-│   ├── pipeline/    layouts · key · pbr_pipelines
-│   ├── resources/   geometry · materials · objects · sampler · texture/(uploader · mipmap_generator · mip_chain · fallback)
+│   ├── pipeline/    layouts · layout_entries · key · pbr_pipelines
+│   ├── resources/   shared · geometry · materials · objects · sampler · texture/(uploader · mipmap_generator · mip_chain · fallback)
 │   ├── scene/       gpu_scene · draw_list · draw_recorder
 │   ├── uniforms/    frame · material · object
 │   ├── lighting/    studio
 │   └── shaders/     bindings · brdf · normal_mapping · lighting · tonemap · pbr · mipmap (.wgsl)
+├── drape-viewer/src/ garment_viewer · error
 ├── drape-web/src/   bootstrap · viewer
-└── drape-viewer/src/
+└── drape-desktop/src/
     ├── app/         handler · session
     └── input/       mouse · keyboard
 web/
 ├── sdk/             garment-viewer · render-loop · canvas-sizer · webgpu-support · input/pointer-controls
-├── demo/            index.html · main.js · styles.css
+├── demo/            index.html · main.js · styles.css · ui/(status · colorway-picker · file-sources · view-controls)
+├── tests/           node:test 단위 테스트
 └── scripts/         build.mjs · serve.mjs
 ```
 
@@ -73,7 +80,7 @@ viewer.setTurntable(true);
 - **드로우 리스트 재사용** (프레임당 힙 할당 0), 파이프라인·머티리얼 순 정렬로 상태 변경 최소화
 - **GPU 밉맵 생성** (sRGB 뷰로 감마 보정 평균), 16x 이방성 필터링
 - **Reverse-Z** + Depth32Float → 겉감/안감 z-fighting 제거, 4x MSAA
-- **온디맨드 렌더링** (웹): 카메라가 멈추면 렌더 루프도 멈춤 → 유휴 시 GPU·배터리 소모 0
+- **온디맨드 렌더링** (웹·데스크톱 공통): 카메라가 멈추면 렌더 루프도 멈춤 → 유휴 시 GPU·배터리 소모 0
 - 디바이스 픽셀 비율 2x 상한 (그 이상은 비용 대비 체감 이득 미미)
 
 ## 빌드 & 실행
@@ -84,6 +91,7 @@ viewer.setTurntable(true);
 
 ```sh
 cd web
+npm test           # JS SDK 단위 테스트
 npm run build      # 릴리스 WASM + JS 바인딩 → web/pkg
 npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드)
 ```
@@ -93,7 +101,7 @@ npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 �
 ### 네이티브 (개발용)
 
 ```sh
-cargo run --release -p drape-viewer -- path/to/garment.glb
+cargo run --release -p drape-desktop -- path/to/garment.glb
 cargo test --workspace
 ```
 

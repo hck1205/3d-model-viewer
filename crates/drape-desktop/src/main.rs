@@ -1,6 +1,6 @@
-//! Native desktop viewer for the Drape garment engine.
+//! Native desktop app for the Drape garment engine, used during development.
 //!
-//! Usage: `drape-viewer <model.glb>`
+//! Usage: `drape-desktop <model.glb>`
 
 mod app;
 mod cli;

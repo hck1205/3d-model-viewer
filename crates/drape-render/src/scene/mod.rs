@@ -6,4 +6,4 @@ mod gpu_scene;
 
 pub use draw_list::DrawList;
 pub use draw_recorder::record_draws;
-pub use gpu_scene::{GpuScene, SceneUploadContext};
+pub use gpu_scene::GpuScene;

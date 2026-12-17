@@ -1,11 +1,13 @@
+use drape_core::material::TextureChannel;
+
 /// 1x1 textures bound in place of absent material maps. Each is chosen so
 /// the shader math reduces to "use the factor only".
 #[derive(Debug)]
 pub struct FallbackTextures {
-    pub white_srgb: wgpu::TextureView,
-    pub white_linear: wgpu::TextureView,
+    white_srgb: wgpu::TextureView,
+    white_linear: wgpu::TextureView,
     /// Tangent-space +Z: leaves the surface normal unchanged.
-    pub flat_normal: wgpu::TextureView,
+    flat_normal: wgpu::TextureView,
 }
 
 impl FallbackTextures {
@@ -14,6 +16,14 @@ impl FallbackTextures {
             white_srgb: create_solid(device, queue, [255; 4], wgpu::TextureFormat::Rgba8UnormSrgb),
             white_linear: create_solid(device, queue, [255; 4], wgpu::TextureFormat::Rgba8Unorm),
             flat_normal: create_solid(device, queue, [128, 128, 255, 255], wgpu::TextureFormat::Rgba8Unorm),
+        }
+    }
+
+    pub fn for_channel(&self, channel: TextureChannel) -> &wgpu::TextureView {
+        match channel {
+            TextureChannel::BaseColor | TextureChannel::Emissive => &self.white_srgb,
+            TextureChannel::MetallicRoughness | TextureChannel::Occlusion => &self.white_linear,
+            TextureChannel::Normal => &self.flat_normal,
         }
     }
 }

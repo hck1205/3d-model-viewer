@@ -1,9 +1,9 @@
 use drape_core::geometry::Mesh;
-use drape_core::scene::{ColorwayId, MaterialBinding, Scene};
+use drape_core::scene::{ColorwayId, Instance, MaterialBinding, Scene};
 use glam::{Mat4, Vec3};
 
-use crate::pipeline::BindGroupLayouts;
-use crate::resources::{FallbackTextures, GpuMaterial, MaterialFactory, ObjectBuffer, PrimitiveRange, SceneGeometry, TextureUploader};
+use crate::gpu::GpuContext;
+use crate::resources::{GpuMaterial, ObjectBuffer, PrimitiveRange, SceneGeometry, SharedResources};
 
 /// A primitive as the draw list sees it.
 #[derive(Debug, Clone)]
@@ -21,17 +21,6 @@ pub struct GpuInstance {
     pub world_transform: Mat4,
 }
 
-/// Shared GPU state needed to upload a scene.
-#[derive(Debug)]
-pub struct SceneUploadContext<'a> {
-    pub device: &'a wgpu::Device,
-    pub queue: &'a wgpu::Queue,
-    pub layouts: &'a BindGroupLayouts,
-    pub sampler: &'a wgpu::Sampler,
-    pub fallbacks: &'a FallbackTextures,
-    pub textures: &'a TextureUploader,
-}
-
 /// Everything about a [`Scene`] that lives on the GPU.
 #[derive(Debug)]
 pub struct GpuScene {
@@ -45,32 +34,21 @@ pub struct GpuScene {
 }
 
 impl GpuScene {
-    pub fn upload(context: &SceneUploadContext, scene: &Scene) -> Self {
-        let texture_views = context.textures.upload_all(context.device, context.queue, &scene.textures);
-        let factory = MaterialFactory {
-            device: context.device,
-            layout: &context.layouts.material,
-            sampler: context.sampler,
-            textures: &texture_views,
-            fallbacks: context.fallbacks,
-        };
-        let geometry = SceneGeometry::new(context.device, &scene.meshes);
+    pub fn upload(gpu: &GpuContext, shared: &SharedResources, scene: &Scene) -> Self {
+        let device = &gpu.device;
+        let texture_views = shared.texture_uploader.upload_all(device, &gpu.queue, &scene.textures);
+        let geometry = SceneGeometry::new(device, &scene.meshes);
         let transforms: Vec<Mat4> = scene.instances.iter().map(|instance| instance.world_transform).collect();
-        let objects = ObjectBuffer::new(context.device, &context.layouts.object, &transforms);
+        let objects = ObjectBuffer::new(device, &shared.layouts.object, &transforms);
 
         Self {
-            meshes: describe_primitives(&scene.meshes, &geometry.ranges),
-            instances: scene
-                .instances
+            materials: scene
+                .materials
                 .iter()
-                .enumerate()
-                .map(|(index, instance)| GpuInstance {
-                    mesh: instance.mesh.index(),
-                    object_offset: objects.offset_of(index),
-                    world_transform: instance.world_transform,
-                })
+                .map(|material| GpuMaterial::new(device, shared, &texture_views, material))
                 .collect(),
-            materials: scene.materials.iter().map(|material| factory.create(material)).collect(),
+            meshes: describe_primitives(&scene.meshes, &geometry.ranges),
+            instances: describe_instances(&scene.instances, &objects),
             geometry,
             objects,
             colorway: None,
@@ -92,6 +70,18 @@ fn describe_primitives(meshes: &[Mesh], ranges: &[Vec<PrimitiveRange>]) -> Vec<V
                     local_center: primitive.bounds.center(),
                 })
                 .collect()
+        })
+        .collect()
+}
+
+fn describe_instances(instances: &[Instance], objects: &ObjectBuffer) -> Vec<GpuInstance> {
+    instances
+        .iter()
+        .enumerate()
+        .map(|(index, instance)| GpuInstance {
+            mesh: instance.mesh.index(),
+            object_offset: objects.offset_of(index),
+            world_transform: instance.world_transform,
         })
         .collect()
 }

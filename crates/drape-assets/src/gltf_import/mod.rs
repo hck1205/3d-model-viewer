@@ -8,6 +8,7 @@ mod instances;
 mod materials;
 mod meshes;
 mod sheen;
+mod texture_references;
 mod texture_transform;
 mod textures;
 
@@ -39,13 +40,12 @@ fn build_scene(
 ) -> Result<Scene, AssetError> {
     let mut textures = TextureRegistry::new(images);
     let materials = materials::convert(document, &mut textures)?;
-    let default_material = materials::default_material_id(document);
-    let meshes = meshes::convert(document, buffers, default_material)?;
+    let meshes = meshes::convert(document, buffers, materials.default)?;
     let instances = instances::flatten(document)?;
 
     let scene = Scene {
         meshes,
-        materials,
+        materials: materials.materials,
         textures: textures.into_textures(),
         instances,
         colorways: colorways::names(document),

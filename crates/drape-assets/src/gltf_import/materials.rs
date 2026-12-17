@@ -1,24 +1,29 @@
-use drape_core::material::{AlphaMode, ColorSpace, Material, MaterialTextures, TextureSlot, UvTransform};
+use drape_core::material::{AlphaMode, Material, MaterialTextures, TextureChannel, TextureSlot};
 use drape_core::scene::MaterialId;
 use glam::{Vec3, Vec4};
 
-use super::{sheen, texture_transform};
+use super::sheen;
+use super::texture_references::TextureReference;
 use super::textures::TextureRegistry;
 use crate::AssetError;
 
-/// Converts every glTF material, then appends the glTF default material
-/// (used by primitives that reference none) at [`default_material_id`].
-pub fn convert(document: &gltf::Document, textures: &mut TextureRegistry) -> Result<Vec<Material>, AssetError> {
+/// The converted materials plus the glTF default material, which primitives
+/// that reference no material are drawn with.
+#[derive(Debug)]
+pub struct ConvertedMaterials {
+    pub materials: Vec<Material>,
+    pub default: MaterialId,
+}
+
+pub fn convert(document: &gltf::Document, textures: &mut TextureRegistry) -> Result<ConvertedMaterials, AssetError> {
     let mut materials = document
         .materials()
         .map(|material| convert_one(&material, textures))
         .collect::<Result<Vec<_>, _>>()?;
-    materials.push(Material::default());
-    Ok(materials)
-}
 
-pub fn default_material_id(document: &gltf::Document) -> MaterialId {
-    MaterialId(document.materials().len() as u32)
+    let default = MaterialId(materials.len() as u32);
+    materials.push(Material::default());
+    Ok(ConvertedMaterials { materials, default })
 }
 
 fn convert_one(material: &gltf::Material, textures: &mut TextureRegistry) -> Result<Material, AssetError> {
@@ -52,46 +57,26 @@ fn alpha_mode(material: &gltf::Material) -> AlphaMode {
 
 fn convert_textures(material: &gltf::Material, registry: &mut TextureRegistry) -> Result<MaterialTextures, AssetError> {
     let pbr = material.pbr_metallic_roughness();
-    let mut from_info = |info: Option<gltf::texture::Info>, color_space| {
-        info.map(|info| slot(registry, &info.texture(), color_space, texture_transform::from_info(&info)))
-            .transpose()
-    };
-    let base_color = from_info(pbr.base_color_texture(), ColorSpace::Srgb)?;
-    let metallic_roughness = from_info(pbr.metallic_roughness_texture(), ColorSpace::Linear)?;
-    let emissive = from_info(material.emissive_texture(), ColorSpace::Srgb)?;
-
-    let normal = material
-        .normal_texture()
-        .map(|normal| {
-            let uv_transform = texture_transform::from_extension_json(normal.extension_value(texture_transform::EXTENSION_NAME));
-            slot(registry, &normal.texture(), ColorSpace::Linear, uv_transform)
-        })
-        .transpose()?;
-    let occlusion = material
-        .occlusion_texture()
-        .map(|occlusion| {
-            let uv_transform = texture_transform::from_extension_json(occlusion.extension_value(texture_transform::EXTENSION_NAME));
-            slot(registry, &occlusion.texture(), ColorSpace::Linear, uv_transform)
-        })
-        .transpose()?;
-
     Ok(MaterialTextures {
-        base_color,
-        metallic_roughness,
-        normal,
-        occlusion,
-        emissive,
+        base_color: slot(registry, pbr.base_color_texture(), TextureChannel::BaseColor)?,
+        metallic_roughness: slot(registry, pbr.metallic_roughness_texture(), TextureChannel::MetallicRoughness)?,
+        normal: slot(registry, material.normal_texture(), TextureChannel::Normal)?,
+        occlusion: slot(registry, material.occlusion_texture(), TextureChannel::Occlusion)?,
+        emissive: slot(registry, material.emissive_texture(), TextureChannel::Emissive)?,
     })
 }
 
-fn slot(
+fn slot<'a>(
     registry: &mut TextureRegistry,
-    texture: &gltf::Texture,
-    color_space: ColorSpace,
-    uv_transform: UvTransform,
-) -> Result<TextureSlot, AssetError> {
-    Ok(TextureSlot {
-        texture: registry.resolve(texture, color_space)?,
-        uv_transform,
-    })
+    reference: Option<impl TextureReference<'a>>,
+    channel: TextureChannel,
+) -> Result<Option<TextureSlot>, AssetError> {
+    reference
+        .map(|reference| {
+            Ok(TextureSlot {
+                texture: registry.resolve(&reference.texture(), channel.color_space())?,
+                uv_transform: reference.uv_transform(),
+            })
+        })
+        .transpose()
 }

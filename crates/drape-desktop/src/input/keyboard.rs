@@ -1,3 +1,4 @@
+use winit::event::{ElementState, KeyEvent};
 use winit::keyboard::{Key, NamedKey};
 
 /// Discrete actions triggered from the keyboard.
@@ -7,6 +8,11 @@ pub enum ViewerCommand {
     NextColorway,
     ToggleTurntable,
     Exit,
+}
+
+/// The key of a fresh press; releases and auto-repeats are ignored.
+pub fn pressed_key(event: &KeyEvent) -> Option<&Key> {
+    (event.state == ElementState::Pressed && !event.repeat).then_some(&event.logical_key)
 }
 
 /// Key bindings: F frame, C colorway, T turntable, Esc quit.

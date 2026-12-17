@@ -501,6 +501,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "drape-desktop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "drape-assets",
+ "drape-core",
+ "drape-viewer",
+ "env_logger",
+ "glam",
+ "log",
+ "pollster",
+ "winit",
+]
+
+[[package]]
 name = "drape-render"
 version = "0.1.0"
 dependencies = [
@@ -516,15 +531,11 @@ dependencies = [
 name = "drape-viewer"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "drape-assets",
  "drape-core",
  "drape-render",
- "env_logger",
  "glam",
- "log",
- "pollster",
- "winit",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -533,15 +544,13 @@ version = "0.1.0"
 dependencies = [
  "console_error_panic_hook",
  "console_log",
- "drape-assets",
  "drape-core",
- "drape-render",
+ "drape-viewer",
  "glam",
  "log",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "wgpu",
 ]
 
 [[package]]

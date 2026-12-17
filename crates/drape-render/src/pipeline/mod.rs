@@ -1,9 +1,11 @@
 //! Bind group layouts and render pipelines.
 
 mod key;
-pub mod layouts;
-pub mod pbr_pipelines;
+mod layout_entries;
+mod layouts;
+mod pbr_pipelines;
 
 pub use key::PipelineKey;
-pub use layouts::BindGroupLayouts;
-pub use pbr_pipelines::PbrPipelines;
+pub(crate) use layout_entries::{sampler_entry, texture_entry};
+pub use layouts::{BindGroupLayouts, MaterialBindings};
+pub use pbr_pipelines::{PbrPipelines, TargetDescription};

@@ -1,14 +1,11 @@
 use bytemuck::{Pod, Zeroable};
-use drape_core::material::{AlphaMode, Material, TextureSlot, UvTransform};
+use drape_core::material::{AlphaMode, Material, TextureChannel, UvTransform};
 
 /// Alpha test threshold that never discards (alpha is always ≥ 0).
 const ALPHA_TEST_DISABLED: f32 = -1.0;
 
 /// Roughness below this aliases badly on fine fabric normal maps.
 const MIN_ROUGHNESS: f32 = 0.045;
-
-/// Texture channels in binding order; must match the `*_SLOT` constants in WGSL.
-const TEXTURE_SLOT_COUNT: usize = 5;
 
 /// A 2x3 affine UV matrix stored as two 16-byte rows (xyz used).
 #[repr(C)]
@@ -42,7 +39,8 @@ pub struct MaterialUniforms {
     alpha_cutoff: f32,
     has_normal_map: u32,
     _padding: [u32; 2],
-    uv_transforms: [GpuUvTransform; TEXTURE_SLOT_COUNT],
+    /// Indexed by [`TextureChannel::index`]; see the `*_SLOT` constants in WGSL.
+    uv_transforms: [GpuUvTransform; TextureChannel::COUNT],
 }
 
 impl From<&Material> for MaterialUniforms {
@@ -63,11 +61,10 @@ impl From<&Material> for MaterialUniforms {
     }
 }
 
-fn uv_transforms(material: &Material) -> [GpuUvTransform; TEXTURE_SLOT_COUNT] {
-    let maps = &material.textures;
-    [maps.base_color, maps.metallic_roughness, maps.normal, maps.occlusion, maps.emissive].map(|slot| {
-        slot.map_or(UvTransform::IDENTITY, |slot: TextureSlot| slot.uv_transform)
-            .into()
+fn uv_transforms(material: &Material) -> [GpuUvTransform; TextureChannel::COUNT] {
+    TextureChannel::ALL.map(|channel| {
+        let slot = material.textures.get(channel);
+        slot.map_or(UvTransform::IDENTITY, |slot| slot.uv_transform).into()
     })
 }
 

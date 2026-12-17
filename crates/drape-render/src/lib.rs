@@ -24,3 +24,5 @@ pub use error::RenderError;
 pub use lighting::{DirectionalLight, StudioLighting};
 pub use renderer::Renderer;
 pub use settings::RenderSettings;
+/// Re-exported so callers can create a renderer without depending on wgpu.
+pub use wgpu::SurfaceTarget;

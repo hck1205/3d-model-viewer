@@ -3,9 +3,9 @@ use drape_core::scene::{ColorwayId, Scene};
 
 use crate::RenderError;
 use crate::gpu::{GpuContext, RenderTargets, SurfaceState};
-use crate::pipeline::{BindGroupLayouts, PbrPipelines, pbr_pipelines::TargetDescription};
-use crate::resources::{FallbackTextures, TextureUploader, create_material_sampler};
-use crate::scene::{DrawList, GpuScene, SceneUploadContext, record_draws};
+use crate::pipeline::{PbrPipelines, TargetDescription};
+use crate::resources::SharedResources;
+use crate::scene::{DrawList, GpuScene, record_draws};
 use crate::settings::RenderSettings;
 use crate::uniforms::{FrameBindings, FrameUniforms};
 
@@ -13,18 +13,15 @@ use crate::uniforms::{FrameBindings, FrameUniforms};
 ///
 /// Owns every GPU object. Typical use: create once per window or canvas,
 /// [`load_scene`](Self::load_scene), then call [`render`](Self::render)
-/// every frame and [`resize`](Self::resize) when the surface changes.
+/// for each frame and [`resize`](Self::resize) when the surface changes.
 #[derive(Debug)]
 pub struct Renderer {
     gpu: GpuContext,
     surface: SurfaceState,
     targets: RenderTargets,
-    layouts: BindGroupLayouts,
     pipelines: PbrPipelines,
+    shared: SharedResources,
     frame_bindings: FrameBindings,
-    sampler: wgpu::Sampler,
-    fallbacks: FallbackTextures,
-    texture_uploader: TextureUploader,
     scene: Option<GpuScene>,
     draw_list: DrawList,
     settings: RenderSettings,
@@ -41,22 +38,19 @@ impl Renderer {
         let gpu = GpuContext::new(&instance, &raw_surface).await?;
         let surface = SurfaceState::new(raw_surface, &gpu.adapter, &gpu.device, size.0, size.1)?;
 
-        let target_description = TargetDescription {
+        let target = TargetDescription {
             color_format: surface.view_format(),
             sample_count: gpu.supported_sample_count(surface.view_format(), settings.msaa_samples),
         };
-        let layouts = BindGroupLayouts::new(&gpu.device);
+        let shared = SharedResources::new(&gpu.device, &gpu.queue);
 
         Ok(Self {
-            targets: RenderTargets::new(&gpu.device, target_description.color_format, surface.size(), target_description.sample_count),
-            pipelines: PbrPipelines::new(&gpu.device, &layouts, target_description),
-            frame_bindings: FrameBindings::new(&gpu.device, &layouts.frame),
-            sampler: create_material_sampler(&gpu.device),
-            fallbacks: FallbackTextures::new(&gpu.device, &gpu.queue),
-            texture_uploader: TextureUploader::new(&gpu.device),
+            targets: RenderTargets::new(&gpu.device, target.color_format, surface.size(), target.sample_count),
+            pipelines: PbrPipelines::new(&gpu.device, &shared.layouts, target),
+            frame_bindings: FrameBindings::new(&gpu.device, &shared.layouts.frame),
             scene: None,
             draw_list: DrawList::default(),
-            layouts,
+            shared,
             surface,
             gpu,
             settings,
@@ -80,15 +74,7 @@ impl Renderer {
 
     /// Uploads `scene`, replacing any previously loaded one.
     pub fn load_scene(&mut self, scene: &Scene) {
-        let context = SceneUploadContext {
-            device: &self.gpu.device,
-            queue: &self.gpu.queue,
-            layouts: &self.layouts,
-            sampler: &self.sampler,
-            fallbacks: &self.fallbacks,
-            textures: &self.texture_uploader,
-        };
-        self.scene = Some(GpuScene::upload(&context, scene));
+        self.scene = Some(GpuScene::upload(&self.gpu, &self.shared, scene));
     }
 
     /// Switches colorway instantly: only material bindings change.
@@ -126,15 +112,7 @@ impl Renderer {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("scene pass"),
             color_attachments: &[Some(self.targets.color_attachment(output, self.settings.background))],
-            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: self.targets.depth_view(),
-                depth_ops: Some(wgpu::Operations {
-                    // Reverse-Z: 0.0 is the far plane.
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
-                }),
-                stencil_ops: None,
-            }),
+            depth_stencil_attachment: Some(self.targets.depth_attachment()),
             ..Default::default()
         });
 

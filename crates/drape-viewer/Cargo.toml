@@ -1,6 +1,6 @@
 [package]
 name = "drape-viewer"
-description = "Native desktop viewer for inspecting garments with the Drape engine."
+description = "Platform-independent garment viewer: scene, camera, colorways and on-demand rendering on top of the Drape renderer."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,12 +10,8 @@ rust-version.workspace = true
 drape-core.workspace = true
 drape-assets.workspace = true
 drape-render.workspace = true
-anyhow.workspace = true
-env_logger.workspace = true
 glam.workspace = true
-log.workspace = true
-pollster.workspace = true
-winit.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

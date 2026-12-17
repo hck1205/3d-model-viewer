@@ -6,8 +6,9 @@ use winit::window::WindowId;
 
 use super::session::ViewerSession;
 
-/// winit application: creates the session once the platform allows a window,
-/// then routes events to it.
+/// winit application: opens the session once the platform allows a window,
+/// then routes window events to it. The event loop sleeps between events;
+/// the session requests redraws only while something changes.
 #[derive(Debug)]
 pub struct ViewerApp {
     pending_scene: Option<Scene>,
@@ -26,7 +27,7 @@ impl ViewerApp {
         }
     }
 
-    /// The error that stopped the viewer, if any.
+    /// The error that stopped the app, if any.
     pub fn into_result(self) -> anyhow::Result<()> {
         self.error.map_or(Ok(()), Err)
     }
@@ -55,12 +56,6 @@ impl ApplicationHandler for ViewerApp {
         };
         if let Err(error) = session.handle_event(event_loop, event) {
             self.fail(event_loop, error);
-        }
-    }
-
-    fn about_to_wait(&mut self, _event_loop: &ActiveEventLoop) {
-        if let Some(session) = &self.session {
-            session.request_redraw();
         }
     }
 }

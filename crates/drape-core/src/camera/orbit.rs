@@ -1,6 +1,6 @@
 use glam::{Mat4, Vec2, Vec3};
 
-use super::smoothing::approach;
+use super::smoothing::{approach, approach_vec3};
 use super::{CameraView, Projection, Turntable};
 use crate::geometry::Aabb;
 
@@ -57,11 +57,7 @@ impl OrbitPose {
     fn approach(&self, goal: &Self, sharpness: f32, dt: f32) -> Self {
         let step = |current, target| approach(current, target, sharpness, dt);
         Self {
-            focus: Vec3::new(
-                step(self.focus.x, goal.focus.x),
-                step(self.focus.y, goal.focus.y),
-                step(self.focus.z, goal.focus.z),
-            ),
+            focus: approach_vec3(self.focus, goal.focus, sharpness, dt),
             distance: step(self.distance, goal.distance),
             yaw: step(self.yaw, goal.yaw),
             pitch: step(self.pitch, goal.pitch),

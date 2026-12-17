@@ -18,7 +18,7 @@ impl ViewerArgs {
             (Some(path), None) => Ok(Self {
                 model_path: PathBuf::from(path),
             }),
-            _ => bail!("usage: drape-viewer <model.glb | model.gltf>"),
+            _ => bail!("usage: drape-desktop <model.glb | model.gltf>"),
         }
     }
 

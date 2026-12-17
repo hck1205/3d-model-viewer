@@ -12,6 +12,7 @@ rust-version = "1.88"
 drape-core = { path = "crates/drape-core" }
 drape-assets = { path = "crates/drape-assets" }
 drape-render = { path = "crates/drape-render" }
+drape-viewer = { path = "crates/drape-viewer" }
 
 anyhow = "1"
 bytemuck = { version = "1", features = ["derive"] }

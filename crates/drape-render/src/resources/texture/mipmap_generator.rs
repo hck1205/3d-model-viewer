@@ -1,4 +1,4 @@
-use crate::pipeline::layouts::{sampler_entry, texture_entry};
+use crate::pipeline::{sampler_entry, texture_entry};
 use crate::shaders;
 
 /// Formats textures are uploaded in, one downsample pipeline each.

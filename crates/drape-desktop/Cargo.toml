@@ -1,0 +1,21 @@
+[package]
+name = "drape-desktop"
+description = "Native desktop app for inspecting garments with the Drape engine (development tool)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+drape-core.workspace = true
+drape-assets.workspace = true
+drape-viewer.workspace = true
+anyhow.workspace = true
+env_logger.workspace = true
+glam.workspace = true
+log.workspace = true
+pollster.workspace = true
+winit.workspace = true
+
+[lints]
+workspace = true

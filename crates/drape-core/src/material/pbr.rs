@@ -1,16 +1,27 @@
 use glam::{Vec3, Vec4};
 
-use super::{AlphaMode, Sheen, TextureSlot};
+use super::{AlphaMode, Sheen, TextureChannel, TextureSlot};
 
-/// Optional texture maps of a [`Material`].
+/// Optional texture maps of a [`Material`], one per [`TextureChannel`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct MaterialTextures {
     pub base_color: Option<TextureSlot>,
-    /// Green channel: roughness, blue channel: metalness (glTF convention).
     pub metallic_roughness: Option<TextureSlot>,
     pub normal: Option<TextureSlot>,
     pub occlusion: Option<TextureSlot>,
     pub emissive: Option<TextureSlot>,
+}
+
+impl MaterialTextures {
+    pub fn get(&self, channel: TextureChannel) -> Option<TextureSlot> {
+        match channel {
+            TextureChannel::BaseColor => self.base_color,
+            TextureChannel::MetallicRoughness => self.metallic_roughness,
+            TextureChannel::Normal => self.normal,
+            TextureChannel::Occlusion => self.occlusion,
+            TextureChannel::Emissive => self.emissive,
+        }
+    }
 }
 
 /// Metallic-roughness PBR material extended with fabric-specific layers.
@@ -62,5 +73,22 @@ mod tests {
         assert!(!material.double_sided);
         assert_eq!(material.sheen, Sheen::NONE);
         assert_eq!(material.textures, MaterialTextures::default());
+    }
+
+    #[test]
+    fn get_reads_the_field_of_each_channel() {
+        use crate::material::TextureId;
+
+        let slot = |id| Some(TextureSlot::new(TextureId(id)));
+        let textures = MaterialTextures {
+            base_color: slot(0),
+            metallic_roughness: slot(1),
+            normal: slot(2),
+            occlusion: slot(3),
+            emissive: slot(4),
+        };
+        for channel in TextureChannel::ALL {
+            assert_eq!(textures.get(channel), slot(channel.index() as u32));
+        }
     }
 }
