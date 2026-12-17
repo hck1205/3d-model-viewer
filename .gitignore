@@ -1,0 +1,6 @@
+target/
+*.glb
+*.gltf
+web/pkg/
+web/samples/
+node_modules/

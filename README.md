@@ -1,0 +1,116 @@
+# Drape
+
+의상(가먼트) 뷰잉에 특화된 Rust 3D 렌더링 엔진. **웹(WebGPU) 서비스가 주 타겟**이며, 같은 렌더러가
+네이티브(Vulkan / DX12 / Metal)에서도 동작해 개발·디버깅용 데스크톱 뷰어로 쓴다.
+
+## 크레이트 구성
+
+| 크레이트 | 책임 | 의존 |
+|---|---|---|
+| `drape-core` | 씬·지오메트리·머티리얼·컬러웨이·카메라 도메인 모델. GPU/파일 포맷 무관 | glam |
+| `drape-assets` | glTF 2.0 임포터 → `Scene` | core, gltf |
+| `drape-render` | wgpu 렌더러 (패브릭 PBR, 컬러웨이 전환) | core, wgpu |
+| `drape-web` | WASM 바인딩 — JS에 엔진 API 노출 (DOM 미관여) | core, assets, render |
+| `drape-viewer` | 네이티브 데스크톱 뷰어 (winit, 개발용) | core, assets, render |
+
+```
+crates/
+├── drape-core/src/
+│   ├── camera/      orbit · projection · smoothing · turntable · view
+│   ├── geometry/    vertex · bounds · normals · mesh
+│   ├── material/    pbr · fabric(sheen) · alpha · texture
+│   └── scene/       description · colorway · ids · instance
+├── drape-assets/src/
+│   ├── gltf_import/ meshes · materials · textures · instances · colorways · sheen
+│   └── pixels/      RGBA8 변환
+├── drape-render/src/
+│   ├── gpu/         context · surface · render_targets
+│   ├── pipeline/    layouts · key · pbr_pipelines
+│   ├── resources/   geometry · materials · objects · sampler · texture/(uploader · mipmap_generator · mip_chain · fallback)
+│   ├── scene/       gpu_scene · draw_list · draw_recorder
+│   ├── uniforms/    frame · material · object
+│   ├── lighting/    studio
+│   └── shaders/     bindings · brdf · normal_mapping · lighting · tonemap · pbr · mipmap (.wgsl)
+├── drape-web/src/   bootstrap · viewer
+└── drape-viewer/src/
+    ├── app/         handler · session
+    └── input/       mouse · keyboard
+web/
+├── sdk/             garment-viewer · render-loop · canvas-sizer · webgpu-support · input/pointer-controls
+├── demo/            index.html · main.js · styles.css
+└── scripts/         build.mjs · serve.mjs
+```
+
+### 역할 분리 (웹)
+
+- **Rust (`drape-web`)**: 엔진만. 씬 로딩, 카메라, 렌더링.
+- **JS SDK (`web/sdk`)**: 브라우저 통합만. 포인터 입력, 캔버스 리사이즈(DPR), 렌더 루프.
+
+```js
+import { GarmentViewer } from './sdk/index.js';
+
+const viewer = await GarmentViewer.create(canvas);
+await viewer.loadUrl('/models/jacket.glb');
+viewer.colorways;        // ['Navy', 'Olive', ...]
+viewer.setColorway(1);
+viewer.setTurntable(true);
+```
+
+## 렌더링 특징
+
+- **패브릭 셰이딩**: GGX 스페큘러 + `KHR_materials_sheen` (Charlie 분포) — 벨벳·기모·플리스 표현
+- **양면 천**: 뒷면은 법선을 뒤집어 셰이딩 (안감이 검게 나오지 않음)
+- **컬러웨이**: `KHR_materials_variants` → 지오메트리 재업로드 없이 머티리얼 바인딩만 교체
+- **색 재현**: Khronos PBR Neutral 톤매핑 — 원단 스와치의 sRGB 값이 화면에 그대로 재현
+- **스튜디오 조명**: 카메라를 따라가는 키/필/림 3점 조명 + 하늘/지면 반구광
+- **탄젠트 불필요 노멀맵**: 화면 공간 미분으로 TBN 재구성 (정점당 16바이트 절약)
+
+## 성능 설계
+
+- 씬 전체를 **하나의 버텍스/인덱스 버퍼**로 병합 → 프레임당 버퍼 바인딩 1회
+- 바인드 그룹을 **갱신 빈도별 분리** (frame → material → object, object는 dynamic offset)
+- 파이프라인 4종을 **초기화 시 전부 생성** → 컬러웨이 전환 중 셰이더 컴파일 스톨 없음
+- **드로우 리스트 재사용** (프레임당 힙 할당 0), 파이프라인·머티리얼 순 정렬로 상태 변경 최소화
+- **GPU 밉맵 생성** (sRGB 뷰로 감마 보정 평균), 16x 이방성 필터링
+- **Reverse-Z** + Depth32Float → 겉감/안감 z-fighting 제거, 4x MSAA
+- **온디맨드 렌더링** (웹): 카메라가 멈추면 렌더 루프도 멈춤 → 유휴 시 GPU·배터리 소모 0
+- 디바이스 픽셀 비율 2x 상한 (그 이상은 비용 대비 체감 이득 미미)
+
+## 빌드 & 실행
+
+### 웹 (주 타겟)
+
+필요: Rust `wasm32-unknown-unknown` 타겟, Node 18+, [`wasm-bindgen` CLI](https://github.com/wasm-bindgen/wasm-bindgen/releases) **0.2.130** (crate 버전과 정확히 일치해야 함; PATH에 없으면 `WASM_BINDGEN` 환경변수로 경로 지정)
+
+```sh
+cd web
+npm run build      # 릴리스 WASM + JS 바인딩 → web/pkg
+npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드)
+```
+
+브라우저: WebGPU 지원 필요 (Chrome·Edge 최신, Safari·Firefox 최신).
+
+### 네이티브 (개발용)
+
+```sh
+cargo run --release -p drape-viewer -- path/to/garment.glb
+cargo test --workspace
+```
+
+조작: 좌클릭 드래그 회전 · 우/휠클릭 드래그 이동 · 휠 줌 · `F` 화면 맞춤 · `C` 다음 컬러웨이 · `T` 턴테이블 · `Esc` 종료
+
+### Windows 툴체인 주의
+
+`x86_64-pc-windows-gnu` 툴체인은 `windows` 크레이트의 raw-dylib 링크에 `dlltool` + `as`(어셈블러)가 필요하다.
+다음 중 하나가 필요하다.
+
+- **권장**: MSVC 툴체인 — Visual Studio Build Tools(“C++ 빌드 도구”) 설치 후 `rustup default stable-x86_64-pc-windows-msvc`
+- MinGW-w64(binutils 포함)를 설치하고 `bin` 폴더를 PATH에 추가
+
+## 로드맵
+
+- [x] M1: glTF 로딩, 패브릭 PBR, 오빗 카메라, 컬러웨이, 네이티브 뷰어
+- [x] M2: `drape-web` — wasm-bindgen + JS SDK + 데모 페이지, 온디맨드 렌더링
+- [ ] M2.5: 터치 핀치 줌, WebGL2 폴백 검토, 로딩 진행률, npm 패키지화
+- [ ] M3: HDR 환경맵 IBL, 그림자, SSAO, 비등방성(실크/새틴), 투과(시폰)
+- [ ] M4: KTX2/Basis 텍스처 압축·스트리밍, 핫스팟 주석, 스크린샷 내보내기

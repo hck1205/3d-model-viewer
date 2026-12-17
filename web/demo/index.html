@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Drape — Garment Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="stage" id="stage">
+      <canvas id="viewport" aria-label="3D garment view"></canvas>
+
+      <div class="empty-state" id="empty-state">
+        <p class="empty-title">.glb 의상 파일을 끌어다 놓으세요</p>
+        <label class="button">
+          파일 열기
+          <input type="file" id="file-input" accept=".glb,model/gltf-binary" hidden />
+        </label>
+      </div>
+
+      <p class="status" id="status" role="status" aria-live="polite"></p>
+    </main>
+
+    <aside class="panel" aria-label="Viewer controls">
+      <header class="panel-header">
+        <h1>Drape</h1>
+        <label class="button button-quiet">
+          열기
+          <input type="file" id="file-input-panel" accept=".glb,model/gltf-binary" hidden />
+        </label>
+      </header>
+
+      <section>
+        <h2>컬러웨이</h2>
+        <div class="colorways" id="colorways">
+          <p class="hint">컬러웨이가 없는 모델입니다</p>
+        </div>
+      </section>
+
+      <section>
+        <h2>보기</h2>
+        <label class="toggle">
+          <input type="checkbox" id="turntable" />
+          턴테이블
+        </label>
+        <label class="slider">
+          노출
+          <input type="range" id="exposure" min="0.25" max="2.5" step="0.05" value="1" />
+        </label>
+        <button class="button button-quiet" id="frame">화면에 맞추기</button>
+      </section>
+
+      <footer class="hint">드래그 회전 · 우클릭/Shift+드래그 이동 · 휠 확대</footer>
+    </aside>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

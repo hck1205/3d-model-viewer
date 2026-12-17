@@ -1,0 +1,17 @@
+[package]
+name = "drape-assets"
+description = "Asset importers (glTF 2.0) producing Drape scenes."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+drape-core.workspace = true
+glam.workspace = true
+gltf.workspace = true
+log.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

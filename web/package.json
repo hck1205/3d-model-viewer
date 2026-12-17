@@ -1,0 +1,16 @@
+{
+  "name": "drape-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "JavaScript SDK and demo for the Drape garment viewer.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:dev": "node scripts/build.mjs --dev",
+    "serve": "node scripts/serve.mjs",
+    "start": "npm run build && npm run serve"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

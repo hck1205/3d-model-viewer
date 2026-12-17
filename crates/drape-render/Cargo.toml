@@ -1,0 +1,18 @@
+[package]
+name = "drape-render"
+description = "wgpu renderer specialised for physically based garment and fabric shading."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+drape-core.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+log.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true
