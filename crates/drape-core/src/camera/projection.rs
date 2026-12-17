@@ -27,3 +27,26 @@ impl Default for Projection {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use glam::Vec4;
+
+    use super::*;
+
+    fn depth_at(distance: f32) -> f32 {
+        let clip = Projection::default().matrix(1.0) * Vec4::new(0.0, 0.0, -distance, 1.0);
+        clip.z / clip.w
+    }
+
+    #[test]
+    fn near_plane_maps_to_depth_one() {
+        assert!((depth_at(Projection::default().near) - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn depth_decreases_towards_zero_with_distance() {
+        assert!(depth_at(1.0) > depth_at(10.0));
+        assert!(depth_at(1.0e6) < 1e-6);
+    }
+}

@@ -29,3 +29,28 @@ impl Default for Turntable {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_turntable_does_not_turn() {
+        assert_eq!(Turntable::default().yaw_delta(1.0), 0.0);
+    }
+
+    #[test]
+    fn enabled_turntable_turns_at_its_speed() {
+        let mut turntable = Turntable::default();
+        turntable.toggle();
+        assert!((turntable.yaw_delta(20.0) - std::f32::consts::TAU).abs() < 1e-5);
+    }
+
+    #[test]
+    fn toggle_flips_the_state() {
+        let mut turntable = Turntable::default();
+        turntable.toggle();
+        turntable.toggle();
+        assert!(!turntable.enabled);
+    }
+}

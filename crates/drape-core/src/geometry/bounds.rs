@@ -89,6 +89,30 @@ mod tests {
     }
 
     #[test]
+    fn a_single_point_is_not_empty() {
+        assert!(!Aabb::EMPTY.including(Vec3::ONE).is_empty());
+    }
+
+    #[test]
+    fn center_and_radius_describe_the_enclosing_sphere() {
+        let aabb = Aabb::from_points([Vec3::new(-1.0, -1.0, -1.0), Vec3::new(1.0, 1.0, 1.0)]);
+        assert_eq!(aabb.center(), Vec3::ZERO);
+        assert!((aabb.bounding_radius() - 3f32.sqrt()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn transforming_an_empty_box_keeps_it_empty() {
+        assert!(Aabb::EMPTY.transformed(&Mat4::from_scale(Vec3::splat(2.0))).is_empty());
+    }
+
+    #[test]
+    fn rotation_grows_the_box_to_fit_all_corners() {
+        let aabb = Aabb::from_points([Vec3::new(-1.0, -0.1, -1.0), Vec3::new(1.0, 0.1, 1.0)]);
+        let rotated = aabb.transformed(&Mat4::from_rotation_y(std::f32::consts::FRAC_PI_4));
+        assert!((rotated.max.x - 2f32.sqrt()).abs() < 1e-5);
+    }
+
+    #[test]
     fn from_points_spans_all_points() {
         let aabb = Aabb::from_points([Vec3::new(-1.0, 2.0, 0.0), Vec3::new(3.0, -4.0, 5.0)]);
         assert_eq!(aabb.min, Vec3::new(-1.0, -4.0, 0.0));

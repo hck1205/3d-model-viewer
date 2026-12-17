@@ -15,3 +15,20 @@ impl AlphaMode {
         matches!(self, Self::Blend)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_blend_mode_is_blended() {
+        assert!(AlphaMode::Blend.is_blended());
+        assert!(!AlphaMode::Opaque.is_blended());
+        assert!(!AlphaMode::Mask { cutoff: 0.5 }.is_blended());
+    }
+
+    #[test]
+    fn materials_are_opaque_by_default() {
+        assert_eq!(AlphaMode::default(), AlphaMode::Opaque);
+    }
+}

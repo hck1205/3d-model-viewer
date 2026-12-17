@@ -488,6 +488,7 @@ dependencies = [
  "glam",
  "gltf",
  "log",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

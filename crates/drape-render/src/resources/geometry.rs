@@ -92,6 +92,17 @@ mod tests {
     }
 
     #[test]
+    fn ranges_are_grouped_per_mesh() {
+        let mesh = |count| Mesh {
+            name: None,
+            primitives: vec![triangle(); count],
+        };
+        let packed = pack(&[mesh(1), mesh(2)]);
+        assert_eq!(packed.ranges.iter().map(Vec::len).collect::<Vec<_>>(), [1, 2]);
+        assert_eq!(packed.ranges[1][1].base_vertex, 6);
+    }
+
+    #[test]
     fn second_primitive_is_offset_past_the_first() {
         let mesh = Mesh {
             name: None,

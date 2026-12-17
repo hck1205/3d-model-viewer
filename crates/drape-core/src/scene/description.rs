@@ -40,7 +40,11 @@ impl Scene {
 
 #[cfg(test)]
 mod tests {
+    use glam::{Mat4, Vec3};
+
     use super::*;
+    use crate::geometry::Primitive;
+    use crate::scene::{MaterialBinding, MaterialId, MeshId};
 
     fn scene_with_colorways(count: usize) -> Scene {
         Scene {
@@ -65,5 +69,47 @@ mod tests {
     #[test]
     fn empty_scene_has_empty_bounds() {
         assert!(Scene::default().bounds().is_empty());
+    }
+
+    fn unit_triangle_mesh() -> Mesh {
+        Mesh {
+            name: None,
+            primitives: vec![Primitive {
+                vertices: Vec::new(),
+                indices: Vec::new(),
+                material: MaterialBinding::single(MaterialId(0)),
+                bounds: Aabb::from_points([Vec3::ZERO, Vec3::ONE]),
+            }],
+        }
+    }
+
+    #[test]
+    fn bounds_include_every_instance_in_world_space() {
+        let scene = Scene {
+            meshes: vec![unit_triangle_mesh()],
+            instances: vec![
+                Instance { mesh: MeshId(0), world_transform: Mat4::IDENTITY },
+                Instance { mesh: MeshId(0), world_transform: Mat4::from_translation(Vec3::new(5.0, 0.0, 0.0)) },
+            ],
+            ..Scene::default()
+        };
+        assert_eq!(scene.bounds().min, Vec3::ZERO);
+        assert_eq!(scene.bounds().max, Vec3::new(6.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn meshes_without_instances_do_not_contribute_to_bounds() {
+        let scene = Scene {
+            meshes: vec![unit_triangle_mesh()],
+            ..Scene::default()
+        };
+        assert!(scene.bounds().is_empty());
+    }
+
+    #[test]
+    fn colorway_names_are_looked_up_by_id() {
+        let scene = scene_with_colorways(2);
+        assert_eq!(scene.colorway_name(ColorwayId(1)), Some("cw1"));
+        assert_eq!(scene.colorway_name(ColorwayId(2)), None);
     }
 }

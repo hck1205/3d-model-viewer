@@ -205,6 +205,56 @@ mod tests {
     }
 
     #[test]
+    fn eye_sits_at_the_orbit_distance_from_the_focus() {
+        let camera = OrbitCamera::new(Projection::default());
+        assert!((camera.view(1.0).eye.length() - 3.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn view_looks_at_the_focus() {
+        let camera = OrbitCamera::new(Projection::default());
+        let view = camera.view(1.0).view;
+        let focus_in_view = view.transform_point3(Vec3::ZERO);
+        assert!(focus_in_view.x.abs() < 1e-5 && focus_in_view.y.abs() < 1e-5);
+        assert!(focus_in_view.z < 0.0, "right-handed view looks down -Z");
+    }
+
+    #[test]
+    fn panning_moves_the_focus_perpendicular_to_the_view() {
+        let mut camera = OrbitCamera::new(Projection::default());
+        camera.pan(Vec2::new(0.1, 0.0));
+        let camera = settled(camera);
+        let displacement = camera.current.focus; // the focus started at the origin
+        let forward = (camera.current.focus - camera.view(1.0).eye).normalize();
+        assert!(displacement.length() > 0.0);
+        assert!(displacement.dot(forward).abs() < 1e-4);
+    }
+
+    #[test]
+    fn zoom_out_never_passes_maximum_distance() {
+        let mut camera = OrbitCamera::new(Projection::default());
+        camera.zoom(-1000.0);
+        assert_eq!(camera.goal.distance, camera.limits.max_distance);
+    }
+
+    #[test]
+    fn framing_empty_bounds_changes_nothing() {
+        let mut camera = OrbitCamera::new(Projection::default());
+        let before = camera.goal;
+        camera.frame(&Aabb::EMPTY);
+        assert_eq!(camera.goal, before);
+    }
+
+    #[test]
+    fn turntable_advances_yaw_without_lag() {
+        let mut camera = OrbitCamera::new(Projection::default());
+        camera.turntable.toggle();
+        camera.update(1.0);
+        assert_eq!(camera.current.yaw, camera.goal.yaw);
+        assert!(camera.goal.yaw > 0.0);
+    }
+
+    #[test]
     fn camera_at_rest_is_not_animating() {
         assert!(!OrbitCamera::new(Projection::default()).is_animating());
     }

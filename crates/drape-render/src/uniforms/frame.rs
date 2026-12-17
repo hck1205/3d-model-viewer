@@ -90,8 +90,36 @@ impl FrameBindings {
 mod tests {
     use super::*;
 
+    use drape_core::camera::{OrbitCamera, Projection};
+
+    use crate::lighting::DirectionalLight;
+
     #[test]
     fn layout_matches_wgsl_size() {
         assert_eq!(size_of::<FrameUniforms>(), 256);
+    }
+
+    fn uniforms_with_lights(count: usize) -> FrameUniforms {
+        let mut settings = RenderSettings::default();
+        settings.lighting.lights = vec![
+            DirectionalLight {
+                direction_to_light: glam::Vec3::Z,
+                color: glam::Vec3::ONE,
+                intensity: 1.0,
+            };
+            count
+        ];
+        let camera = OrbitCamera::new(Projection::default()).view(1.0);
+        FrameUniforms::new(&camera, &settings)
+    }
+
+    #[test]
+    fn light_count_reports_the_configured_lights() {
+        assert_eq!(uniforms_with_lights(2).light_count, 2);
+    }
+
+    #[test]
+    fn lights_beyond_the_shader_limit_are_dropped() {
+        assert_eq!(uniforms_with_lights(MAX_LIGHTS + 3).light_count, MAX_LIGHTS as u32);
     }
 }

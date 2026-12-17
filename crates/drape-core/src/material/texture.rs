@@ -48,3 +48,24 @@ impl std::fmt::Debug for Texture {
             .finish_non_exhaustive()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_slot_has_no_uv_transform() {
+        assert_eq!(TextureSlot::new(TextureId(3)).uv_transform, UvTransform::IDENTITY);
+    }
+
+    #[test]
+    fn debug_output_omits_pixel_data() {
+        let texture = Texture {
+            width: 2,
+            height: 1,
+            color_space: ColorSpace::Srgb,
+            rgba8: vec![7; 8],
+        };
+        assert!(!format!("{texture:?}").contains('7'));
+    }
+}

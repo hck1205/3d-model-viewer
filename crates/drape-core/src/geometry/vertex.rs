@@ -24,4 +24,11 @@ mod tests {
     fn vertex_is_tightly_packed_to_32_bytes() {
         assert_eq!(Vertex::SIZE_IN_BYTES, 32);
     }
+
+    #[test]
+    fn attribute_offsets_match_the_shader_vertex_layout() {
+        assert_eq!(std::mem::offset_of!(Vertex, position), 0);
+        assert_eq!(std::mem::offset_of!(Vertex, normal), 12);
+        assert_eq!(std::mem::offset_of!(Vertex, uv), 24);
+    }
 }

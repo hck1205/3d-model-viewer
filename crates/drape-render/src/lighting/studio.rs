@@ -56,3 +56,36 @@ impl StudioLighting {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn light_towards(direction: Vec3) -> DirectionalLight {
+        DirectionalLight {
+            direction_to_light: direction,
+            color: Vec3::ONE,
+            intensity: 2.0,
+        }
+    }
+
+    #[test]
+    fn radiance_is_colour_times_intensity() {
+        assert_eq!(light_towards(Vec3::Z).radiance(), Vec3::splat(2.0));
+    }
+
+    #[test]
+    fn light_follows_the_camera_orientation() {
+        // Camera on +X looking at the origin: view-space +Z points back at the eye, i.e. world +X.
+        let view = Mat4::look_at_rh(Vec3::X, Vec3::ZERO, Vec3::Y);
+        let world = light_towards(Vec3::Z).world_direction(&view);
+        assert!(world.abs_diff_eq(Vec3::X, 1e-5), "{world:?}");
+    }
+
+    #[test]
+    fn three_point_rig_has_key_fill_and_rim() {
+        let rig = StudioLighting::three_point();
+        assert_eq!(rig.lights.len(), 3);
+        assert!(rig.lights.iter().all(|light| (light.direction_to_light.length() - 1.0).abs() < 1e-5));
+    }
+}

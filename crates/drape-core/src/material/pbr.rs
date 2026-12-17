@@ -48,3 +48,19 @@ impl Default for Material {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_matches_the_gltf_specification() {
+        let material = Material::default();
+        assert_eq!(material.base_color, Vec4::ONE);
+        assert_eq!((material.metallic, material.roughness), (1.0, 1.0));
+        assert_eq!(material.emissive, Vec3::ZERO);
+        assert!(!material.double_sided);
+        assert_eq!(material.sheen, Sheen::NONE);
+        assert_eq!(material.textures, MaterialTextures::default());
+    }
+}
