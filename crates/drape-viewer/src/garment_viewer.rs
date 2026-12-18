@@ -2,11 +2,10 @@ use drape_core::camera::{OrbitCamera, Projection};
 use drape_core::scene::{ColorwayId, Scene};
 use drape_core::time::FrameTimer;
 use drape_render::{RenderSettings, Renderer, SurfaceTarget};
-use drape_sim::FabricPreset;
 use glam::Vec2;
 
 use crate::ViewerError;
-use crate::simulation::{ClothPlayback, DrapeScene};
+use crate::simulation::{ClothPlayback, DrapeDemo, DrapeScene};
 
 /// A garment on screen, with its camera and colorway state, optionally
 /// draped by the cloth simulation.
@@ -53,13 +52,14 @@ impl GarmentViewer {
         self.scene = Some(scene);
     }
 
-    /// Replaces the garment with a poncho of `fabric` that drops onto a
-    /// mannequin and settles. Frames keep coming until it comes to rest.
-    pub fn load_drape_demo(&mut self, fabric: FabricPreset) {
-        let drape = DrapeScene::poncho(fabric);
+    /// Replaces the garment with `demo`: cloth that is sewn (if it has
+    /// seams), drapes onto a mannequin and settles. Frames keep coming until
+    /// it comes to rest.
+    pub fn load_drape_demo(&mut self, demo: DrapeDemo) {
+        let drape = DrapeScene::new(demo);
         self.load_scene(drape.scene);
         self.drape = Some(ActiveDrape {
-            fabric,
+            demo,
             playback: ClothPlayback::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH),
         });
     }
@@ -71,9 +71,9 @@ impl GarmentViewer {
         }
     }
 
-    /// The fabric being draped, if a drape demo is loaded.
-    pub fn drape_fabric(&self) -> Option<FabricPreset> {
-        self.drape.as_ref().map(|drape| drape.fabric)
+    /// The drape demo being shown, if any.
+    pub fn drape_demo(&self) -> Option<DrapeDemo> {
+        self.drape.as_ref().map(|drape| drape.demo)
     }
 
     /// Loads a binary glTF (`.glb`) from memory.
@@ -197,6 +197,6 @@ impl GarmentViewer {
 /// A drape demo in progress.
 #[derive(Debug)]
 struct ActiveDrape {
-    fabric: FabricPreset,
+    demo: DrapeDemo,
     playback: ClothPlayback,
 }

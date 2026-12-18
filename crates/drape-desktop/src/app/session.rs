@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use drape_core::scene::Scene;
-use drape_viewer::{FabricPreset, GarmentViewer, RenderSettings};
+use drape_viewer::{DrapeDemo, GarmentViewer, RenderSettings};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
@@ -14,7 +14,7 @@ use crate::input::{CameraGesture, MouseController, ViewerCommand, command_for_ke
 #[derive(Debug)]
 pub enum Startup {
     Garment(Scene),
-    Drape(FabricPreset),
+    Drape(DrapeDemo),
 }
 
 /// A window showing one garment.
@@ -49,7 +49,7 @@ impl ViewerSession {
         };
         match startup {
             Startup::Garment(scene) => session.viewer.load_scene(scene),
-            Startup::Drape(fabric) => session.drape(fabric),
+            Startup::Drape(demo) => session.drape(demo),
         }
         Ok(session)
     }
@@ -102,18 +102,22 @@ impl ViewerSession {
                 self.show_in_title("colorway", self.viewer.active_colorway_name().unwrap_or("default"));
             }
             ViewerCommand::RestartDrape => self.changed(GarmentViewer::restart_drape),
-            ViewerCommand::NextFabric => {
-                if let Some(fabric) = self.viewer.drape_fabric() {
-                    self.drape(fabric.next());
-                }
-            }
+            ViewerCommand::NextFabric => self.redrape(DrapeDemo::with_next_fabric),
+            ViewerCommand::NextGarment => self.redrape(DrapeDemo::with_next_garment),
             ViewerCommand::Exit => event_loop.exit(),
         }
     }
 
-    fn drape(&mut self, fabric: FabricPreset) {
-        self.changed(|viewer| viewer.load_drape_demo(fabric));
-        self.show_in_title("fabric", fabric.name());
+    fn drape(&mut self, demo: DrapeDemo) {
+        self.changed(|viewer| viewer.load_drape_demo(demo));
+        self.show_in_title("draping", &demo.to_string());
+    }
+
+    /// Replaces the drape demo being shown, if any, with `change(demo)`.
+    fn redrape(&mut self, change: fn(DrapeDemo) -> DrapeDemo) {
+        if let Some(demo) = self.viewer.drape_demo() {
+            self.drape(change(demo));
+        }
     }
 
     /// Logs a state change and appends its `value` to the window title.

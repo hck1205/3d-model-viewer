@@ -1,17 +1,18 @@
 use std::path::PathBuf;
 
-use anyhow::{Context, bail};
-use drape_viewer::FabricPreset;
+use anyhow::bail;
+use drape_viewer::{DemoGarment, DrapeDemo, FabricPreset};
 
-const USAGE: &str = "usage: drape-desktop <model.glb | model.gltf>\n       drape-desktop --drape [silk | cotton | denim]";
+const USAGE: &str = "usage: drape-desktop <model.glb | model.gltf>
+       drape-desktop --drape [top | poncho] [silk | cotton | denim]";
 
 /// What the window shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Content {
     /// A garment file from disk.
     Model(PathBuf),
-    /// A poncho of the given fabric dropping onto a mannequin.
-    Drape(FabricPreset),
+    /// A garment sewn and draped onto a mannequin.
+    Drape(DrapeDemo),
 }
 
 /// Command-line arguments.
@@ -25,10 +26,11 @@ impl ViewerArgs {
         Self::parse(std::env::args().skip(1))
     }
 
-    fn parse(mut args: impl Iterator<Item = String>) -> anyhow::Result<Self> {
-        let content = match (args.next(), args.next(), args.next()) {
-            (Some(flag), fabric, None) if flag == "--drape" => Content::Drape(parse_fabric(fabric)?),
-            (Some(path), None, None) if !path.starts_with('-') => Content::Model(PathBuf::from(path)),
+    fn parse(args: impl Iterator<Item = String>) -> anyhow::Result<Self> {
+        let args: Vec<String> = args.collect();
+        let content = match args.as_slice() {
+            [flag, options @ ..] if flag == "--drape" => Content::Drape(parse_drape(options)?),
+            [path] if !path.starts_with('-') => Content::Model(PathBuf::from(path)),
             _ => bail!(USAGE),
         };
         Ok(Self { content })
@@ -42,8 +44,21 @@ impl ViewerArgs {
     }
 }
 
-fn parse_fabric(name: Option<String>) -> anyhow::Result<FabricPreset> {
-    name.map_or(Ok(FabricPreset::Cotton), |name| name.parse().context(USAGE))
+/// Up to one garment and one fabric name, in either order.
+fn parse_drape(options: &[String]) -> anyhow::Result<DrapeDemo> {
+    let (mut garment, mut fabric) = (None, None);
+    for option in options {
+        match (option.parse::<DemoGarment>(), option.parse::<FabricPreset>()) {
+            (Ok(named), _) if garment.is_none() => garment = Some(named),
+            (_, Ok(named)) if fabric.is_none() => fabric = Some(named),
+            _ => bail!("unexpected \"{option}\"\n{USAGE}"),
+        }
+    }
+    let default = DrapeDemo::default();
+    Ok(DrapeDemo::new(
+        garment.unwrap_or(default.garment),
+        fabric.unwrap_or(default.fabric),
+    ))
 }
 
 #[cfg(test)]
@@ -54,16 +69,25 @@ mod tests {
         ViewerArgs::parse(args.iter().map(|arg| arg.to_string()))
     }
 
+    fn drape(args: &[&str]) -> DrapeDemo {
+        match parse(args).unwrap().content {
+            Content::Drape(demo) => demo,
+            other => panic!("expected a drape demo, got {other:?}"),
+        }
+    }
+
     #[test]
     fn single_path_is_accepted() {
-        assert_eq!(parse(&["shirt.glb"]).unwrap().content, Content::Model(PathBuf::from("shirt.glb")));
+        assert_eq!(
+            parse(&["shirt.glb"]).unwrap().content,
+            Content::Model(PathBuf::from("shirt.glb"))
+        );
     }
 
     #[test]
     fn missing_or_extra_arguments_are_rejected() {
         assert!(parse(&[]).is_err());
         assert!(parse(&["a.glb", "b.glb"]).is_err());
-        assert!(parse(&["--drape", "silk", "extra"]).is_err());
     }
 
     #[test]
@@ -72,14 +96,26 @@ mod tests {
     }
 
     #[test]
-    fn drape_defaults_to_cotton() {
-        assert_eq!(parse(&["--drape"]).unwrap().content, Content::Drape(FabricPreset::Cotton));
+    fn drape_defaults_to_a_cotton_top() {
+        assert_eq!(
+            drape(&["--drape"]),
+            DrapeDemo::new(DemoGarment::SleevelessTop, FabricPreset::Cotton)
+        );
     }
 
     #[test]
-    fn drape_accepts_a_fabric_name() {
-        assert_eq!(parse(&["--drape", "denim"]).unwrap().content, Content::Drape(FabricPreset::Denim));
+    fn drape_takes_garment_and_fabric_in_either_order() {
+        let expected = DrapeDemo::new(DemoGarment::SleevelessTop, FabricPreset::Denim);
+        assert_eq!(drape(&["--drape", "top", "denim"]), expected);
+        assert_eq!(drape(&["--drape", "denim", "top"]), expected);
+        assert_eq!(drape(&["--drape", "silk"]).fabric, FabricPreset::Silk);
+    }
+
+    #[test]
+    fn drape_rejects_unknown_or_repeated_options() {
         assert!(parse(&["--drape", "wool"]).is_err());
+        assert!(parse(&["--drape", "silk", "denim"]).is_err());
+        assert!(parse(&["--drape", "top", "poncho"]).is_err());
     }
 
     #[test]

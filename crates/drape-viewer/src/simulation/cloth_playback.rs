@@ -68,10 +68,10 @@ mod tests {
     use drape_sim::FabricPreset;
 
     use super::*;
-    use crate::simulation::DrapeScene;
+    use crate::simulation::{DemoGarment, DrapeDemo, DrapeScene};
 
     fn playback() -> ClothPlayback {
-        let drape = DrapeScene::poncho(FabricPreset::Silk);
+        let drape = DrapeScene::new(DrapeDemo::new(DemoGarment::Poncho, FabricPreset::Silk));
         ClothPlayback::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH)
     }
 
@@ -80,7 +80,10 @@ mod tests {
     }
 
     fn lowest(playback: &ClothPlayback) -> f32 {
-        vertices(playback).iter().map(|v| v.position[1]).fold(f32::INFINITY, f32::min)
+        vertices(playback)
+            .iter()
+            .map(|v| v.position[1])
+            .fold(f32::INFINITY, f32::min)
     }
 
     #[test]

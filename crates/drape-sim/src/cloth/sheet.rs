@@ -51,11 +51,7 @@ impl Sheet {
             })
             .collect();
 
-        let mut mesh = ClothMesh {
-            positions,
-            uvs,
-            indices: grid_indices(segments),
-        };
+        let mut mesh = ClothMesh::at_rest(positions, uvs, grid_indices(segments));
         if self.hole_radius > 0.0 {
             cut_hole(&mut mesh, center, self.hole_radius);
         }
@@ -90,7 +86,12 @@ fn cut_hole(mesh: &mut ClothMesh, center: Vec3, radius: f32) {
         (centroid - center).length_squared() > radius * radius
     };
     let (triangles, _) = mesh.indices.as_chunks::<3>();
-    mesh.indices = triangles.iter().filter(|triangle| is_outside_hole(triangle)).flatten().copied().collect();
+    mesh.indices = triangles
+        .iter()
+        .filter(|triangle| is_outside_hole(triangle))
+        .flatten()
+        .copied()
+        .collect();
     mesh.remove_unreferenced_vertices();
 }
 
@@ -112,10 +113,19 @@ mod tests {
 
     #[test]
     fn sheet_is_centred_and_spans_its_size() {
-        let mesh = Sheet { width: 2.0, depth: 1.0, segments: 3, hole_radius: 0.0 }.build(Vec3::Y);
-        let (min, max) = mesh.positions.iter().fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| {
-            (lo.min(p), hi.max(p))
-        });
+        let mesh = Sheet {
+            width: 2.0,
+            depth: 1.0,
+            segments: 3,
+            hole_radius: 0.0,
+        }
+        .build(Vec3::Y);
+        let (min, max) = mesh
+            .positions
+            .iter()
+            .fold((Vec3::INFINITY, Vec3::NEG_INFINITY), |(lo, hi), &p| {
+                (lo.min(p), hi.max(p))
+            });
         assert_eq!(min, Vec3::new(-1.0, 1.0, -0.5));
         assert_eq!(max, Vec3::new(1.0, 1.0, 0.5));
     }

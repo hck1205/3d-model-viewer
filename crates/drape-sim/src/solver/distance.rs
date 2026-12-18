@@ -22,7 +22,7 @@ pub struct DistanceConstraints {
 }
 
 impl DistanceConstraints {
-    /// Takes each pair's current distance in `positions` as its rest length.
+    /// Takes each pair's distance in `positions` (the rest shape) as its rest length.
     pub fn new(pairs: &[[u32; 2]], positions: &[Vec3A], compliance: f32) -> Self {
         let links = pairs
             .iter()
@@ -41,27 +41,36 @@ impl DistanceConstraints {
 
     /// One Gauss–Seidel pass of XPBD. With a single pass per substep the
     /// accumulated multiplier starts at zero, so it need not be stored.
+    ///
+    /// The order stays fixed: alternating it between substeps flips the sign
+    /// of the leftover error each time, which the position-derived velocities
+    /// turn into oscillation that visibly softens stiff fabric.
     pub fn solve(&self, positions: &mut [Vec3A], inverse_masses: &[f32], dt: f32) {
         let alpha = self.compliance / (dt * dt);
         for link in &self.links {
-            let (a, b) = (link.a as usize, link.b as usize);
-            let (weight_a, weight_b) = (inverse_masses[a], inverse_masses[b]);
-            let total_weight = weight_a + weight_b;
-            if total_weight == 0.0 {
-                continue;
-            }
-
-            let delta = positions[b] - positions[a];
-            let length = delta.length();
-            if length <= f32::EPSILON {
-                continue;
-            }
-            let violation = length - link.rest_length;
-            let correction = delta * (-violation / ((total_weight + alpha) * length));
-            positions[a] -= correction * weight_a;
-            positions[b] += correction * weight_b;
+            project(link, positions, inverse_masses, alpha);
         }
     }
+}
+
+/// Moves both ends of `link` towards its rest length, weighted by inverse mass.
+fn project(link: &Link, positions: &mut [Vec3A], inverse_masses: &[f32], alpha: f32) {
+    let (a, b) = (link.a as usize, link.b as usize);
+    let (weight_a, weight_b) = (inverse_masses[a], inverse_masses[b]);
+    let total_weight = weight_a + weight_b;
+    if total_weight == 0.0 {
+        return;
+    }
+
+    let delta = positions[b] - positions[a];
+    let length = delta.length();
+    if length <= f32::EPSILON {
+        return;
+    }
+    let violation = length - link.rest_length;
+    let correction = delta * (-violation / ((total_weight + alpha) * length));
+    positions[a] -= correction * weight_a;
+    positions[b] += correction * weight_b;
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 import { GarmentViewer } from '../sdk/index.js';
 import { renderColorwayPicker } from './ui/colorway-picker.js';
-import { bindReplayButton, fabricLabel, renderDrapeControls } from './ui/drape-controls.js';
+import { DEFAULT_DRAPE, bindReplayButton, drapeLabel, renderDrapeControls } from './ui/drape-controls.js';
 import { bindDropZone, bindFileInputs } from './ui/file-sources.js';
 import { StatusLine } from './ui/status.js';
 import { bindViewControls } from './ui/view-controls.js';
@@ -14,7 +14,7 @@ const elements = {
   colorways: byId('colorways'),
   fileInputs: [byId('file-input'), byId('file-input-panel')],
   viewControls: { turntable: byId('turntable'), exposure: byId('exposure'), frame: byId('frame') },
-  drapeControls: { fabrics: byId('fabrics'), replay: byId('replay-drape') },
+  drapeControls: { garments: byId('drape-garments'), fabrics: byId('fabrics'), replay: byId('replay-drape') },
 };
 const status = new StatusLine(byId('status'));
 
@@ -34,11 +34,11 @@ async function showGarment(viewer, description, load) {
 /** Re-renders every control whose state depends on the shown garment. */
 function refreshGarmentUi(viewer) {
   renderColorwayPicker(elements.colorways, viewer);
-  renderDrapeControls(elements.drapeControls, viewer, (fabric) => showDrape(viewer, fabric));
+  renderDrapeControls(elements.drapeControls, viewer, (demo) => showDrape(viewer, demo));
 }
 
-function showDrape(viewer, fabric) {
-  return showGarment(viewer, `${fabricLabel(fabric)} 드레이핑`, async () => viewer.loadDrapeDemo(fabric));
+function showDrape(viewer, demo) {
+  return showGarment(viewer, `${drapeLabel(demo)} 드레이핑`, async () => viewer.loadDrapeDemo(demo.garment, demo.fabric));
 }
 
 async function main() {
@@ -54,10 +54,14 @@ async function main() {
   const query = new URLSearchParams(location.search);
   const modelUrl = query.get('model');
   const drapeFabric = query.get('drape');
+  const drapeGarment = query.get('garment');
   if (modelUrl) {
     await showGarment(viewer, modelUrl, () => viewer.loadUrl(modelUrl));
-  } else if (drapeFabric) {
-    await showDrape(viewer, drapeFabric);
+  } else if (drapeFabric || drapeGarment) {
+    await showDrape(viewer, {
+      garment: drapeGarment || DEFAULT_DRAPE.garment,
+      fabric: drapeFabric || DEFAULT_DRAPE.fabric,
+    });
   }
 }
 

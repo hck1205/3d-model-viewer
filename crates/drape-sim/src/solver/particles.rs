@@ -57,16 +57,13 @@ impl Particles {
         }
     }
 
-    /// Derives velocities from the corrected positions (the PBD velocity update)
-    /// and applies air damping. Returns the fastest particle speed.
-    pub fn update_velocities(&mut self, dt: f32, damping: f32) -> f32 {
+    /// Derives velocities from the corrected positions (the PBD velocity
+    /// update) and applies air damping.
+    pub fn update_velocities(&mut self, dt: f32, damping: f32) {
         let keep = (1.0 - damping * dt).max(0.0);
-        let mut max_speed_squared: f32 = 0.0;
         for ((velocity, position), previous) in self.velocities.iter_mut().zip(&self.positions).zip(&self.previous) {
             *velocity = (*position - *previous) / dt * keep;
-            max_speed_squared = max_speed_squared.max(velocity.length_squared());
         }
-        max_speed_squared.sqrt()
     }
 }
 
@@ -77,11 +74,7 @@ mod tests {
     use super::*;
 
     fn triangle() -> ClothMesh {
-        ClothMesh {
-            positions: vec![Vec3::ZERO, Vec3::X, Vec3::Z],
-            uvs: vec![Vec2::ZERO; 3],
-            indices: vec![0, 2, 1],
-        }
+        ClothMesh::at_rest(vec![Vec3::ZERO, Vec3::X, Vec3::Z], vec![Vec2::ZERO; 3], vec![0, 2, 1])
     }
 
     #[test]
@@ -108,9 +101,8 @@ mod tests {
         particles.previous = particles.positions.clone();
         particles.positions[2] += Vec3A::new(0.0, 0.5, 0.0);
 
-        let max_speed = particles.update_velocities(0.5, 0.0);
+        particles.update_velocities(0.5, 0.0);
         assert_eq!(particles.velocities[2], Vec3A::new(0.0, 1.0, 0.0));
-        assert_eq!(max_speed, 1.0);
     }
 
     #[test]
@@ -129,8 +121,9 @@ mod tests {
     fn damping_slows_particles_down() {
         let mut particles = Particles::from_mesh(&triangle(), 1.0);
         particles.positions[0] += Vec3A::X;
-        let undamped = particles.clone().update_velocities(1.0, 0.0);
-        let damped = particles.update_velocities(1.0, 0.5);
-        assert!(damped < undamped);
+        let mut undamped = particles.clone();
+        undamped.update_velocities(1.0, 0.0);
+        particles.update_velocities(1.0, 0.5);
+        assert!(particles.velocities[0].length() < undamped.velocities[0].length());
     }
 }

@@ -13,3 +13,4 @@ pub use drape_render::{RenderSettings, SurfaceTarget};
 pub use drape_sim::FabricPreset;
 pub use error::ViewerError;
 pub use garment_viewer::GarmentViewer;
+pub use simulation::{DemoGarment, DrapeDemo, UnknownGarment};

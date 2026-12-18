@@ -1,7 +1,10 @@
 //! End-to-end behaviour of the cloth solver.
 
-use drape_sim::{Body, ClothMesh, ClothSimulation, Collider, FabricPreset, Sheet, SimulationSettings, mannequin};
-use glam::{Vec3, Vec3A};
+use drape_sim::{
+    Body, ClothMesh, ClothSimulation, Collider, FabricPreset, Garment, Pattern, Piece, Placement, SewnGarment, Sheet,
+    SimulationSettings, mannequin,
+};
+use glam::{Vec2, Vec3, Vec3A};
 
 const FRAME: f32 = 1.0 / 60.0;
 
@@ -32,6 +35,7 @@ fn cloth_in_free_fall_follows_gravity() {
     let mesh = Sheet::square(1.0, 4).build(Vec3::new(0.0, 3.0, 0.0));
     let settings = SimulationSettings {
         air_damping: 0.0,
+        gravity_ramp: 0.0,
         ..SimulationSettings::default()
     };
     let mut simulation = ClothSimulation::new(&mesh, FabricPreset::Cotton.fabric(), Body::default(), settings);
@@ -48,7 +52,11 @@ fn cloth_lands_on_the_floor_without_passing_through() {
     let mesh = Sheet::square(1.0, 12).build(Vec3::new(0.0, 0.5, 0.0));
     let simulation = simulate(&mesh, FabricPreset::Cotton, Body::floor_only(), 2.0);
     let thickness = SimulationSettings::default().thickness;
-    assert!(lowest(&simulation) >= thickness - 1e-4, "lowest {}", lowest(&simulation));
+    assert!(
+        lowest(&simulation) >= thickness - 1e-4,
+        "lowest {}",
+        lowest(&simulation)
+    );
 }
 
 #[test]
@@ -59,13 +67,44 @@ fn cloth_settles_and_the_simulation_stops() {
 }
 
 #[test]
+fn crumpled_pattern_cloth_settles_on_the_floor() {
+    let corners = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+    let square = Pattern::new("square", corners.map(|(x, y)| Vec2::new(x, y)).to_vec());
+    let piece = Piece {
+        pattern: square,
+        placement: Placement::front(Vec3::ZERO),
+    };
+    let mut mesh = Garment {
+        pieces: vec![piece],
+        seams: Vec::new(),
+    }
+    .sew(0.025)
+    .cloth;
+    // Lay it out above the floor with waves deep enough to fold it on landing.
+    for position in &mut mesh.positions {
+        *position = Vec3::new(
+            position.x,
+            1.0 + 0.3 * (position.x * 9.0).sin() * (position.y * 7.0).cos(),
+            position.y,
+        );
+    }
+    let simulation = simulate(&mesh, FabricPreset::Cotton, Body::floor_only(), 8.0);
+    assert!(simulation.is_at_rest());
+}
+
+#[test]
 fn cloth_drapes_over_a_sphere_and_stays_outside_it() {
     let sphere = Collider::Sphere {
         center: Vec3A::new(0.0, 0.5, 0.0),
         radius: 0.3,
     };
     let mesh = Sheet::square(1.2, 24).build(Vec3::new(0.0, 0.9, 0.0));
-    let simulation = simulate(&mesh, FabricPreset::Silk, Body::new(vec![Collider::floor(), sphere]), 3.0);
+    let simulation = simulate(
+        &mesh,
+        FabricPreset::Silk,
+        Body::new(vec![Collider::floor(), sphere]),
+        3.0,
+    );
 
     let deepest = simulation
         .positions()
@@ -101,13 +140,30 @@ fn poncho_rests_on_the_mannequins_shoulders() {
 }
 
 #[test]
+fn a_seamless_garment_drapes_from_the_start() {
+    let garment = SewnGarment::seamless(Sheet::square(0.5, 4).build(Vec3::new(0.0, 1.0, 0.0)));
+    let simulation = ClothSimulation::for_garment(
+        &garment,
+        FabricPreset::Cotton.fabric(),
+        Body::floor_only(),
+        SimulationSettings::default(),
+    );
+    assert!(!simulation.is_sewing());
+}
+
+#[test]
 fn reset_restores_the_starting_shape() {
     let mesh = Sheet::square(1.0, 6).build(Vec3::new(0.0, 1.0, 0.0));
     let mut simulation = simulate(&mesh, FabricPreset::Silk, Body::floor_only(), 0.5);
     simulation.reset();
 
     assert!(!simulation.is_at_rest());
-    assert!(simulation.positions().zip(&mesh.positions).all(|(now, start)| now == *start));
+    assert!(
+        simulation
+            .positions()
+            .zip(&mesh.positions)
+            .all(|(now, start)| now == *start)
+    );
 }
 
 #[test]

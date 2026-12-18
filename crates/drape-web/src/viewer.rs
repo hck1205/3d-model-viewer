@@ -1,5 +1,5 @@
 use drape_core::scene::ColorwayId;
-use drape_viewer::{FabricPreset, GarmentViewer, RenderSettings, SurfaceTarget};
+use drape_viewer::{DemoGarment, DrapeDemo, FabricPreset, GarmentViewer, RenderSettings, SurfaceTarget};
 use glam::Vec2;
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -26,12 +26,13 @@ impl DrapeViewer {
         Ok(self.viewer.load_glb(bytes)?)
     }
 
-    /// Replaces the garment with a poncho of `fabric` (see [`fabrics`](Self::fabrics))
-    /// that drops onto a mannequin. Keep rendering until `render` returns `false`.
+    /// Replaces the garment with a simulated `garment` (see [`garments`](Self::garments))
+    /// of `fabric` (see [`fabrics`](Self::fabrics)) that is sewn and draped
+    /// on a mannequin. Keep rendering until `render` returns `false`.
     #[wasm_bindgen(js_name = loadDrapeDemo)]
-    pub fn load_drape_demo(&mut self, fabric: &str) -> Result<(), JsError> {
-        let preset: FabricPreset = fabric.parse()?;
-        self.viewer.load_drape_demo(preset);
+    pub fn load_drape_demo(&mut self, garment: &str, fabric: &str) -> Result<(), JsError> {
+        let demo = DrapeDemo::new(garment.parse()?, fabric.parse()?);
+        self.viewer.load_drape_demo(demo);
         Ok(())
     }
 
@@ -41,15 +42,32 @@ impl DrapeViewer {
         self.viewer.restart_drape();
     }
 
+    /// The garment being draped, or `undefined` when showing a garment file.
+    #[wasm_bindgen(js_name = drapeGarment)]
+    pub fn drape_garment(&self) -> Option<String> {
+        self.viewer.drape_demo().map(|demo| demo.garment.name().to_owned())
+    }
+
     /// The fabric being draped, or `undefined` when showing a garment file.
     #[wasm_bindgen(js_name = drapeFabric)]
     pub fn drape_fabric(&self) -> Option<String> {
-        self.viewer.drape_fabric().map(|fabric| fabric.name().to_owned())
+        self.viewer.drape_demo().map(|demo| demo.fabric.name().to_owned())
     }
 
-    /// Names accepted by `loadDrapeDemo`.
+    /// Garment names accepted by `loadDrapeDemo`.
+    pub fn garments() -> Vec<String> {
+        DemoGarment::ALL
+            .iter()
+            .map(|garment| garment.name().to_owned())
+            .collect()
+    }
+
+    /// Fabric names accepted by `loadDrapeDemo`.
     pub fn fabrics() -> Vec<String> {
-        FabricPreset::ALL.iter().map(|fabric| fabric.name().to_owned()).collect()
+        FabricPreset::ALL
+            .iter()
+            .map(|fabric| fabric.name().to_owned())
+            .collect()
     }
 
     /// Call when the canvas' pixel size changes.

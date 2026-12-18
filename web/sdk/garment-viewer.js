@@ -13,8 +13,8 @@ import { assertWebGpuAvailable } from './webgpu-support.js';
  * viewer.setColorway(0);
  *
  * @example
- * // Cloth simulation: a poncho drops onto a mannequin and settles.
- * viewer.loadDrapeDemo('silk');
+ * // Cloth simulation: a top is sewn onto a mannequin and settles.
+ * viewer.loadDrapeDemo('top', 'silk');
  */
 export class GarmentViewer {
   #engine;
@@ -61,17 +61,23 @@ export class GarmentViewer {
     this.#loop.invalidate();
   }
 
+  /** Garment names accepted by {@link GarmentViewer#loadDrapeDemo}. @returns {string[]} */
+  static get drapeGarments() {
+    return DrapeViewer.garments();
+  }
+
   /** Fabric names accepted by {@link GarmentViewer#loadDrapeDemo}. @returns {string[]} */
   static get fabrics() {
     return DrapeViewer.fabrics();
   }
 
   /**
-   * Replaces the garment with a poncho that drops onto a mannequin.
+   * Replaces the garment with a simulated one, sewn and draped on a mannequin.
+   * @param {string} garment one of {@link GarmentViewer.drapeGarments}
    * @param {string} fabric one of {@link GarmentViewer.fabrics}
    */
-  loadDrapeDemo(fabric) {
-    this.#engine.loadDrapeDemo(fabric);
+  loadDrapeDemo(garment, fabric) {
+    this.#engine.loadDrapeDemo(garment, fabric);
     this.#loop.invalidate();
   }
 
@@ -79,6 +85,11 @@ export class GarmentViewer {
   restartDrape() {
     this.#engine.restartDrape();
     this.#loop.invalidate();
+  }
+
+  /** @returns {string | undefined} the garment being draped, if any */
+  get drapeGarment() {
+    return this.#engine.drapeGarment();
   }
 
   /** @returns {string | undefined} the fabric being draped, if any */

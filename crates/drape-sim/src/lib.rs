@@ -18,18 +18,24 @@
 //!     Body::floor_only(),
 //!     SimulationSettings::default(),
 //! );
-//! simulation.step(1.0 / 60.0);
+//! for _ in 0..30 {
+//!     simulation.step(1.0 / 60.0); // half a second at 60 Hz
+//! }
 //! assert!(simulation.positions().all(|p| p.y < 1.0));
 //! ```
 
 mod body;
 mod cloth;
 mod fabric;
+mod garment;
+mod pattern;
 mod settings;
 mod solver;
 
 pub use body::{Body, Collider, Contact, SurfaceMesh, SurfacePoint, mannequin, tessellate};
 pub use cloth::{ClothMesh, Sheet, Topology};
 pub use fabric::{Fabric, FabricPreset, UnknownFabric};
+pub use garment::{Garment, Piece, Placement, Seam, SeamEdge, SewnGarment, sleeveless_top};
+pub use pattern::{Pattern, PatternMesh, mesh_pattern};
 pub use settings::SimulationSettings;
 pub use solver::{ClothSimulation, FixedStep};

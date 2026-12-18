@@ -9,6 +9,7 @@ pub enum ViewerCommand {
     ToggleTurntable,
     RestartDrape,
     NextFabric,
+    NextGarment,
     Exit,
 }
 
@@ -17,8 +18,8 @@ pub fn pressed_key(event: &KeyEvent) -> Option<&Key> {
     (event.state == ElementState::Pressed && !event.repeat).then_some(&event.logical_key)
 }
 
-/// Key bindings: F frame, C colorway, T turntable, R drop again,
-/// N next fabric, Esc quit.
+/// Key bindings: F frame, C colorway, T turntable, R drape again,
+/// N next fabric, G next garment, Esc quit.
 pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
     match key {
         Key::Named(NamedKey::Escape) => Some(ViewerCommand::Exit),
@@ -28,6 +29,7 @@ pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
             "t" => Some(ViewerCommand::ToggleTurntable),
             "r" => Some(ViewerCommand::RestartDrape),
             "n" => Some(ViewerCommand::NextFabric),
+            "g" => Some(ViewerCommand::NextGarment),
             _ => None,
         },
         _ => None,
@@ -52,11 +54,15 @@ mod tests {
     fn draping_keys_restart_and_switch_fabric() {
         assert_eq!(command_for_key(&character("r")), Some(ViewerCommand::RestartDrape));
         assert_eq!(command_for_key(&character("N")), Some(ViewerCommand::NextFabric));
+        assert_eq!(command_for_key(&character("g")), Some(ViewerCommand::NextGarment));
     }
 
     #[test]
     fn escape_exits() {
-        assert_eq!(command_for_key(&Key::Named(NamedKey::Escape)), Some(ViewerCommand::Exit));
+        assert_eq!(
+            command_for_key(&Key::Named(NamedKey::Escape)),
+            Some(ViewerCommand::Exit)
+        );
     }
 
     #[test]

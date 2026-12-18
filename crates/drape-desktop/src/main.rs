@@ -2,7 +2,8 @@
 //!
 //! Usage:
 //! - `drape-desktop <model.glb>` shows a garment file;
-//! - `drape-desktop --drape [silk|cotton|denim]` drops a poncho onto a mannequin.
+//! - `drape-desktop --drape [poncho|top] [silk|cotton|denim]` sews and drapes
+//!   a garment onto a mannequin.
 
 mod app;
 mod cli;
@@ -24,7 +25,7 @@ fn main() -> anyhow::Result<()> {
         Content::Model(path) => {
             Startup::Garment(drape_assets::load_gltf(path).with_context(|| format!("loading {}", path.display()))?)
         }
-        Content::Drape(fabric) => Startup::Drape(*fabric),
+        Content::Drape(demo) => Startup::Drape(*demo),
     };
 
     let event_loop = EventLoop::new().context("creating the event loop")?;
