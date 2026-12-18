@@ -1,5 +1,6 @@
 use drape_core::camera::CameraView;
-use drape_core::scene::{ColorwayId, Scene};
+use drape_core::geometry::Vertex;
+use drape_core::scene::{ColorwayId, MeshId, Scene};
 
 use crate::RenderError;
 use crate::gpu::{GpuContext, RenderTargets, SurfaceState};
@@ -75,6 +76,15 @@ impl Renderer {
     /// Uploads `scene`, replacing any previously loaded one.
     pub fn load_scene(&mut self, scene: &Scene) {
         self.scene = Some(GpuScene::upload(&self.gpu, &self.shared, scene));
+    }
+
+    /// Replaces the vertices of one primitive of the loaded scene, e.g. a
+    /// simulated cloth. Index data stays as loaded. Returns `false` if the
+    /// primitive does not exist or the vertex count differs.
+    pub fn update_vertices(&mut self, mesh: MeshId, primitive: usize, vertices: &[Vertex]) -> bool {
+        self.scene
+            .as_ref()
+            .is_some_and(|scene| scene.geometry.write_vertices(&self.gpu.queue, mesh.index(), primitive, vertices))
     }
 
     /// Switches colorway instantly: only material bindings change.

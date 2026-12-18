@@ -169,7 +169,7 @@ impl GltfFixture {
 impl GltfFixture {
     fn buffer_view(&mut self, bytes: &[u8]) -> usize {
         // Buffer views must start on a 4-byte boundary for float data.
-        while self.buffer.len() % 4 != 0 {
+        while !self.buffer.len().is_multiple_of(4) {
             self.buffer.push(0);
         }
         let view = push(

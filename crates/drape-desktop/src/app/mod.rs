@@ -4,3 +4,4 @@ mod handler;
 mod session;
 
 pub use handler::ViewerApp;
+pub use session::Startup;

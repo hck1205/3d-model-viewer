@@ -1,0 +1,13 @@
+[package]
+name = "drape-sim"
+description = "Position-based cloth simulation (XPBD) for draping garments over a body."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+glam.workspace = true
+
+[lints]
+workspace = true

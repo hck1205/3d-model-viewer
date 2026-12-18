@@ -2,13 +2,20 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use drape_core::scene::Scene;
-use drape_viewer::{GarmentViewer, RenderSettings};
+use drape_viewer::{FabricPreset, GarmentViewer, RenderSettings};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
 
 use crate::clock::MonotonicClock;
 use crate::input::{CameraGesture, MouseController, ViewerCommand, command_for_key, pressed_key};
+
+/// What a session shows first.
+#[derive(Debug)]
+pub enum Startup {
+    Garment(Scene),
+    Drape(FabricPreset),
+}
 
 /// A window showing one garment.
 #[derive(Debug)]
@@ -21,26 +28,30 @@ pub struct ViewerSession {
 }
 
 impl ViewerSession {
-    pub fn start(event_loop: &ActiveEventLoop, scene: Scene, title: &str) -> anyhow::Result<Self> {
+    pub fn start(event_loop: &ActiveEventLoop, startup: Startup, title: &str) -> anyhow::Result<Self> {
         let attributes = Window::default_attributes().with_title(title);
         let window = Arc::new(event_loop.create_window(attributes).context("creating the window")?);
         let size = window.inner_size();
 
-        let mut viewer = pollster::block_on(GarmentViewer::new(
+        let viewer = pollster::block_on(GarmentViewer::new(
             window.clone(),
             (size.width, size.height),
             RenderSettings::default(),
         ))?;
-        viewer.load_scene(scene);
         window.request_redraw();
 
-        Ok(Self {
+        let mut session = Self {
             window,
             viewer,
             mouse: MouseController::default(),
             clock: MonotonicClock::start(),
             base_title: title.to_owned(),
-        })
+        };
+        match startup {
+            Startup::Garment(scene) => session.viewer.load_scene(scene),
+            Startup::Drape(fabric) => session.drape(fabric),
+        }
+        Ok(session)
     }
 
     pub fn handle_event(&mut self, event_loop: &ActiveEventLoop, event: WindowEvent) -> anyhow::Result<()> {
@@ -88,16 +99,27 @@ impl ViewerSession {
             ViewerCommand::ToggleTurntable => self.changed(|viewer| viewer.set_turntable(!viewer.turntable_enabled())),
             ViewerCommand::NextColorway => {
                 self.changed(GarmentViewer::cycle_colorway);
-                self.show_colorway_in_title();
+                self.show_in_title("colorway", self.viewer.active_colorway_name().unwrap_or("default"));
+            }
+            ViewerCommand::RestartDrape => self.changed(GarmentViewer::restart_drape),
+            ViewerCommand::NextFabric => {
+                if let Some(fabric) = self.viewer.drape_fabric() {
+                    self.drape(fabric.next());
+                }
             }
             ViewerCommand::Exit => event_loop.exit(),
         }
     }
 
-    fn show_colorway_in_title(&self) {
-        let colorway = self.viewer.active_colorway_name().unwrap_or("default");
-        log::info!("colorway: {colorway}");
-        self.window.set_title(&format!("{} — {colorway}", self.base_title));
+    fn drape(&mut self, fabric: FabricPreset) {
+        self.changed(|viewer| viewer.load_drape_demo(fabric));
+        self.show_in_title("fabric", fabric.name());
+    }
+
+    /// Logs a state change and appends its `value` to the window title.
+    fn show_in_title(&self, what: &str, value: &str) {
+        log::info!("{what}: {value}");
+        self.window.set_title(&format!("{} — {value}", self.base_title));
     }
 }
 

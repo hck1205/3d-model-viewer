@@ -94,6 +94,7 @@ section h2 { margin-bottom: 0; }
 }
 .button-quiet { background: transparent; color: var(--ink); border-color: var(--line); }
 .button-quiet:hover { border-color: var(--ink-muted); }
+.button:disabled { opacity: 0.4; cursor: default; }
 
 .colorways { display: flex; flex-wrap: wrap; gap: 8px; }
 .colorway {

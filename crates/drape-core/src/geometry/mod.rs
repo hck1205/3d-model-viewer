@@ -7,5 +7,5 @@ mod vertex;
 
 pub use bounds::Aabb;
 pub use mesh::{Mesh, Primitive};
-pub use normals::compute_smooth_normals;
+pub use normals::{compute_smooth_normals, compute_smooth_normals_into};
 pub use vertex::Vertex;

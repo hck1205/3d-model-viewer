@@ -1,6 +1,6 @@
 [package]
 name = "drape-desktop"
-description = "Native desktop app for inspecting garments with the Drape engine (development tool)."
+description = "Native desktop app for inspecting and draping garments with the Drape engine (development tool)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -5,10 +5,20 @@ use glam::Vec3;
 /// Garment exports occasionally omit normals; smooth normals are the right
 /// fallback for cloth, which is a continuous surface without hard creases.
 pub fn compute_smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> {
-    let mut normals = vec![Vec3::ZERO; positions.len()];
+    let mut normals = Vec::new();
+    compute_smooth_normals_into(positions, indices, &mut normals);
+    normals
+}
 
-    for triangle in indices.chunks_exact(3) {
-        let [a, b, c] = [triangle[0], triangle[1], triangle[2]].map(|i| i as usize);
+/// [`compute_smooth_normals`] into a reused buffer: no allocation once
+/// `normals` has grown to size. Meant for deforming cloth, every frame.
+pub fn compute_smooth_normals_into(positions: &[Vec3], indices: &[u32], normals: &mut Vec<Vec3>) {
+    normals.clear();
+    normals.resize(positions.len(), Vec3::ZERO);
+
+    let (triangles, _) = indices.as_chunks::<3>();
+    for triangle in triangles {
+        let [a, b, c] = triangle.map(|i| i as usize);
         // The un-normalised cross product is proportional to the triangle area,
         // which gives larger faces proportionally more influence.
         let face_normal = (positions[b] - positions[a]).cross(positions[c] - positions[a]);
@@ -17,10 +27,9 @@ pub fn compute_smooth_normals(positions: &[Vec3], indices: &[u32]) -> Vec<Vec3> 
         normals[c] += face_normal;
     }
 
-    normals
-        .into_iter()
-        .map(|normal| normal.try_normalize().unwrap_or(Vec3::Y))
-        .collect()
+    for normal in normals.iter_mut() {
+        *normal = normal.try_normalize().unwrap_or(Vec3::Y);
+    }
 }
 
 #[cfg(test)]
@@ -57,6 +66,13 @@ mod tests {
         // A face 100x larger (normal +Z) and a small face (normal -Y) share vertex 0.
         let normals = compute_smooth_normals(&positions, &[0, 1, 2, 0, 3, 1]);
         assert!(normals[0].z > 0.99, "{:?}", normals[0]);
+    }
+
+    #[test]
+    fn reused_buffer_is_resized_and_fully_overwritten() {
+        let mut normals = vec![Vec3::NEG_X; 7];
+        compute_smooth_normals_into(&[Vec3::ZERO, Vec3::X, Vec3::Y], &[0, 1, 2], &mut normals);
+        assert_eq!(normals, [Vec3::Z; 3]);
     }
 
     #[test]

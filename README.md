@@ -9,8 +9,9 @@
 |---|---|---|
 | `drape-core` | 씬·지오메트리·머티리얼·컬러웨이·카메라 도메인 모델. GPU/파일 포맷 무관 | glam |
 | `drape-assets` | glTF 2.0 임포터 → `Scene` | core, gltf |
-| `drape-render` | wgpu 렌더러 (패브릭 PBR, 컬러웨이 전환) | core, wgpu |
-| `drape-viewer` | 플랫폼 무관 뷰어 파사드 `GarmentViewer` — 로딩·카메라·컬러웨이·온디맨드 렌더링 | core, assets, render |
+| `drape-render` | wgpu 렌더러 (패브릭 PBR, 컬러웨이 전환, 정점 실시간 갱신) | core, wgpu |
+| `drape-sim` | 천 시뮬레이션 (small-step XPBD, 바디 충돌·마찰, 원단 프리셋). 렌더링 무관 | glam |
+| `drape-viewer` | 플랫폼 무관 뷰어 파사드 `GarmentViewer` — 로딩·카메라·컬러웨이·드레이핑·온디맨드 렌더링 | core, assets, render, sim |
 | `drape-web` | WASM 바인딩 — JS 타입 ↔ `GarmentViewer` 변환만 (DOM 미관여) | core, viewer |
 | `drape-desktop` | 네이티브 데스크톱 앱 (winit, 개발·디버깅용) | core, assets, viewer |
 
@@ -36,14 +37,19 @@ crates/
 │   ├── uniforms/    frame · material · object
 │   ├── lighting/    studio
 │   └── shaders/     bindings · brdf · normal_mapping · lighting · tonemap · pbr · mipmap (.wgsl)
-├── drape-viewer/src/ garment_viewer · error
+├── drape-sim/src/
+│   ├── cloth/       cloth_mesh · sheet · topology
+│   ├── body/        collider · mannequin · tessellation
+│   └── solver/      simulation · particles · distance · contacts · rest_detector · fixed_step
+├── drape-sim/tests/ 낙하·충돌·안착 통합 테스트 (draping)
+├── drape-viewer/src/ garment_viewer · error · simulation/(drape_scene · cloth_playback · cloth_vertices · fabric_look)
 ├── drape-web/src/   bootstrap · viewer
 └── drape-desktop/src/
     ├── app/         handler · session
     └── input/       mouse · keyboard
 web/
 ├── sdk/             garment-viewer · render-loop · canvas-sizer · webgpu-support · input/pointer-controls
-├── demo/            index.html · main.js · styles.css · ui/(status · colorway-picker · file-sources · view-controls)
+├── demo/            index.html · main.js · styles.css · ui/(status · colorway-picker · drape-controls · file-sources · view-controls)
 ├── tests/           node:test 단위 테스트
 └── scripts/         build.mjs · serve.mjs
 ```
@@ -82,6 +88,7 @@ viewer.setTurntable(true);
 - **Reverse-Z** + Depth32Float → 겉감/안감 z-fighting 제거, 4x MSAA
 - **온디맨드 렌더링** (웹·데스크톱 공통): 카메라가 멈추면 렌더 루프도 멈춤 → 유휴 시 GPU·배터리 소모 0
 - 디바이스 픽셀 비율 2x 상한 (그 이상은 비용 대비 체감 이득 미미)
+- **천 시뮬레이션**: SoA + SIMD 정렬(`Vec3A`) 파티클, 제곱거리 조기 탈락 충돌 검사, 정점 버퍼는 재생성 없이 `write_buffer`로 덮어쓰기, 노멀·정점 버퍼 재사용(프레임당 할당 0), 고정 스텝(60 Hz) + 안착 감지 시 정지 — 판초 2.4k 파티클 기준 네이티브 약 4.5 ms/스텝, 웹 60 fps 유지
 
 ## 빌드 & 실행
 
@@ -93,7 +100,7 @@ viewer.setTurntable(true);
 cd web
 npm test           # JS SDK 단위 테스트
 npm run build      # 릴리스 WASM + JS 바인딩 → web/pkg
-npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드)
+npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드, ?drape=silk|cotton|denim 로 드레이핑)
 ```
 
 브라우저: WebGPU 지원 필요 (Chrome·Edge 최신, Safari·Firefox 최신).
@@ -102,23 +109,32 @@ npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 �
 
 ```sh
 cargo run --release -p drape-desktop -- path/to/garment.glb
+cargo run --release -p drape-desktop -- --drape silk     # 마네킹 위로 판초 낙하 (silk | cotton | denim)
+cargo run --release -p drape-sim --example step_cost    # 시뮬레이션 스텝 비용 측정
 cargo test --workspace
 ```
 
-조작: 좌클릭 드래그 회전 · 우/휠클릭 드래그 이동 · 휠 줌 · `F` 화면 맞춤 · `C` 다음 컬러웨이 · `T` 턴테이블 · `Esc` 종료
+조작: 좌클릭 드래그 회전 · 우/휠클릭 드래그 이동 · 휠 줌 · `F` 화면 맞춤 · `C` 다음 컬러웨이 · `T` 턴테이블 · `R` 다시 떨어뜨리기 · `N` 다음 원단 · `Esc` 종료
 
 ### Windows 툴체인 주의
 
 `x86_64-pc-windows-gnu` 툴체인은 `windows` 크레이트의 raw-dylib 링크에 `dlltool` + `as`(어셈블러)가 필요하다.
 다음 중 하나가 필요하다.
 
-- **권장**: MSVC 툴체인 — Visual Studio Build Tools(“C++ 빌드 도구”) 설치 후 `rustup default stable-x86_64-pc-windows-msvc`
-- MinGW-w64(binutils 포함)를 설치하고 `bin` 폴더를 PATH에 추가
+- **가벼운 방법 (검증됨)**: MinGW-w64 설치 — 관리자 권한 불필요, 사용자 PATH에 자동 등록된다.
+  ```powershell
+  winget install --id BrechtSanders.WinLibs.POSIX.UCRT -e
+  ```
+  설치 후 **새 터미널**에서 `cargo test --workspace`
+- MSVC 툴체인 — Visual Studio Build Tools(“C++ 빌드 도구”) 설치 후 `rustup default stable-x86_64-pc-windows-msvc`
 
 ## 로드맵
 
 - [x] M1: glTF 로딩, 패브릭 PBR, 오빗 카메라, 컬러웨이, 네이티브 뷰어
 - [x] M2: `drape-web` — wasm-bindgen + JS SDK + 데모 페이지, 온디맨드 렌더링
+- [x] S1: 천 시뮬레이션 프로토타입 — CPU XPBD, 캡슐 마네킹 충돌·마찰, 원단 프리셋, 안착 시 시뮬레이션·렌더링 정지
+- [ ] S2: 2D 패턴 → 삼각분할 → 봉제선 구속 → 배치 · 시뮬레이션 WebGPU 컴퓨트 이전
+- [ ] S3: 패턴 편집기, 원단 물성 편집, 결과 glb 저장 · S4: 자기 충돌, 레이어링, 아바타 사이즈·포즈
 - [ ] M2.5: 터치 핀치 줌, WebGL2 폴백 검토, 로딩 진행률, npm 패키지화
 - [ ] M3: HDR 환경맵 IBL, 그림자, SSAO, 비등방성(실크/새틴), 투과(시폰)
 - [ ] M4: KTX2/Basis 텍스처 압축·스트리밍, 핫스팟 주석, 스크린샷 내보내기

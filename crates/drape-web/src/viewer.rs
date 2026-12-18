@@ -1,5 +1,5 @@
 use drape_core::scene::ColorwayId;
-use drape_viewer::{GarmentViewer, RenderSettings, SurfaceTarget};
+use drape_viewer::{FabricPreset, GarmentViewer, RenderSettings, SurfaceTarget};
 use glam::Vec2;
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -24,6 +24,32 @@ impl DrapeViewer {
     #[wasm_bindgen(js_name = loadGlb)]
     pub fn load_glb(&mut self, bytes: &[u8]) -> Result<(), JsError> {
         Ok(self.viewer.load_glb(bytes)?)
+    }
+
+    /// Replaces the garment with a poncho of `fabric` (see [`fabrics`](Self::fabrics))
+    /// that drops onto a mannequin. Keep rendering until `render` returns `false`.
+    #[wasm_bindgen(js_name = loadDrapeDemo)]
+    pub fn load_drape_demo(&mut self, fabric: &str) -> Result<(), JsError> {
+        let preset: FabricPreset = fabric.parse()?;
+        self.viewer.load_drape_demo(preset);
+        Ok(())
+    }
+
+    /// Drops the cloth again from the start.
+    #[wasm_bindgen(js_name = restartDrape)]
+    pub fn restart_drape(&mut self) {
+        self.viewer.restart_drape();
+    }
+
+    /// The fabric being draped, or `undefined` when showing a garment file.
+    #[wasm_bindgen(js_name = drapeFabric)]
+    pub fn drape_fabric(&self) -> Option<String> {
+        self.viewer.drape_fabric().map(|fabric| fabric.name().to_owned())
+    }
+
+    /// Names accepted by `loadDrapeDemo`.
+    pub fn fabrics() -> Vec<String> {
+        FabricPreset::ALL.iter().map(|fabric| fabric.name().to_owned()).collect()
     }
 
     /// Call when the canvas' pixel size changes.

@@ -528,12 +528,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "drape-sim"
+version = "0.1.0"
+dependencies = [
+ "glam",
+]
+
+[[package]]
 name = "drape-viewer"
 version = "0.1.0"
 dependencies = [
  "drape-assets",
  "drape-core",
  "drape-render",
+ "drape-sim",
  "glam",
  "thiserror 2.0.21",
 ]

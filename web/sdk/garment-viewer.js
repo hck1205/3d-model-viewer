@@ -11,6 +11,10 @@ import { assertWebGpuAvailable } from './webgpu-support.js';
  * const viewer = await GarmentViewer.create(document.querySelector('canvas'));
  * await viewer.loadUrl('/models/jacket.glb');
  * viewer.setColorway(0);
+ *
+ * @example
+ * // Cloth simulation: a poncho drops onto a mannequin and settles.
+ * viewer.loadDrapeDemo('silk');
  */
 export class GarmentViewer {
   #engine;
@@ -55,6 +59,31 @@ export class GarmentViewer {
   loadBytes(bytes) {
     this.#engine.loadGlb(bytes);
     this.#loop.invalidate();
+  }
+
+  /** Fabric names accepted by {@link GarmentViewer#loadDrapeDemo}. @returns {string[]} */
+  static get fabrics() {
+    return DrapeViewer.fabrics();
+  }
+
+  /**
+   * Replaces the garment with a poncho that drops onto a mannequin.
+   * @param {string} fabric one of {@link GarmentViewer.fabrics}
+   */
+  loadDrapeDemo(fabric) {
+    this.#engine.loadDrapeDemo(fabric);
+    this.#loop.invalidate();
+  }
+
+  /** Drops the cloth again from the start. */
+  restartDrape() {
+    this.#engine.restartDrape();
+    this.#loop.invalidate();
+  }
+
+  /** @returns {string | undefined} the fabric being draped, if any */
+  get drapeFabric() {
+    return this.#engine.drapeFabric();
   }
 
   /** @returns {string[]} */

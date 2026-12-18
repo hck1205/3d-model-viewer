@@ -1,26 +1,25 @@
-use drape_core::scene::Scene;
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::WindowId;
 
-use super::session::ViewerSession;
+use super::session::{Startup, ViewerSession};
 
 /// winit application: opens the session once the platform allows a window,
 /// then routes window events to it. The event loop sleeps between events;
 /// the session requests redraws only while something changes.
 #[derive(Debug)]
 pub struct ViewerApp {
-    pending_scene: Option<Scene>,
+    pending: Option<Startup>,
     title: String,
     session: Option<ViewerSession>,
     error: Option<anyhow::Error>,
 }
 
 impl ViewerApp {
-    pub fn new(scene: Scene, title: String) -> Self {
+    pub fn new(startup: Startup, title: String) -> Self {
         Self {
-            pending_scene: Some(scene),
+            pending: Some(startup),
             title,
             session: None,
             error: None,
@@ -41,10 +40,10 @@ impl ViewerApp {
 
 impl ApplicationHandler for ViewerApp {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(scene) = self.pending_scene.take() else {
+        let Some(startup) = self.pending.take() else {
             return;
         };
-        match ViewerSession::start(event_loop, scene, &self.title) {
+        match ViewerSession::start(event_loop, startup, &self.title) {
             Ok(session) => self.session = Some(session),
             Err(error) => self.fail(event_loop, error),
         }

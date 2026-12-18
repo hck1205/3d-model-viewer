@@ -7,6 +7,8 @@ pub enum ViewerCommand {
     FrameScene,
     NextColorway,
     ToggleTurntable,
+    RestartDrape,
+    NextFabric,
     Exit,
 }
 
@@ -15,7 +17,8 @@ pub fn pressed_key(event: &KeyEvent) -> Option<&Key> {
     (event.state == ElementState::Pressed && !event.repeat).then_some(&event.logical_key)
 }
 
-/// Key bindings: F frame, C colorway, T turntable, Esc quit.
+/// Key bindings: F frame, C colorway, T turntable, R drop again,
+/// N next fabric, Esc quit.
 pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
     match key {
         Key::Named(NamedKey::Escape) => Some(ViewerCommand::Exit),
@@ -23,6 +26,8 @@ pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
             "f" => Some(ViewerCommand::FrameScene),
             "c" => Some(ViewerCommand::NextColorway),
             "t" => Some(ViewerCommand::ToggleTurntable),
+            "r" => Some(ViewerCommand::RestartDrape),
+            "n" => Some(ViewerCommand::NextFabric),
             _ => None,
         },
         _ => None,
@@ -41,6 +46,12 @@ mod tests {
     fn letters_map_regardless_of_case() {
         assert_eq!(command_for_key(&character("c")), Some(ViewerCommand::NextColorway));
         assert_eq!(command_for_key(&character("C")), Some(ViewerCommand::NextColorway));
+    }
+
+    #[test]
+    fn draping_keys_restart_and_switch_fabric() {
+        assert_eq!(command_for_key(&character("r")), Some(ViewerCommand::RestartDrape));
+        assert_eq!(command_for_key(&character("N")), Some(ViewerCommand::NextFabric));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 [package]
 name = "drape-viewer"
-description = "Platform-independent garment viewer: scene, camera, colorways and on-demand rendering on top of the Drape renderer."
+description = "Platform-independent garment viewer: scene, camera, colorways, cloth draping and on-demand rendering on top of the Drape renderer."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,6 +10,7 @@ rust-version.workspace = true
 drape-core.workspace = true
 drape-assets.workspace = true
 drape-render.workspace = true
+drape-sim.workspace = true
 glam.workspace = true
 thiserror.workspace = true
 

@@ -2,15 +2,18 @@ use drape_core::camera::{OrbitCamera, Projection};
 use drape_core::scene::{ColorwayId, Scene};
 use drape_core::time::FrameTimer;
 use drape_render::{RenderSettings, Renderer, SurfaceTarget};
+use drape_sim::FabricPreset;
 use glam::Vec2;
 
 use crate::ViewerError;
+use crate::simulation::{ClothPlayback, DrapeScene};
 
-/// A garment on screen, with its camera and colorway state.
+/// A garment on screen, with its camera and colorway state, optionally
+/// draped by the cloth simulation.
 ///
 /// Rendering is on demand: [`render`](Self::render) reports whether the
-/// view is still changing, so callers stop scheduling frames while the
-/// garment is at rest and the GPU stays idle.
+/// view is still changing (camera moving or cloth settling), so callers stop
+/// scheduling frames while the garment is at rest and the GPU stays idle.
 #[derive(Debug)]
 pub struct GarmentViewer {
     renderer: Renderer,
@@ -18,6 +21,7 @@ pub struct GarmentViewer {
     timer: FrameTimer,
     scene: Option<Scene>,
     colorway: Option<ColorwayId>,
+    drape: Option<ActiveDrape>,
     viewport_height: f32,
     at_rest: bool,
 }
@@ -34,6 +38,7 @@ impl GarmentViewer {
             timer: FrameTimer::default(),
             scene: None,
             colorway: None,
+            drape: None,
             viewport_height: size.1 as f32,
             at_rest: true,
         })
@@ -44,7 +49,31 @@ impl GarmentViewer {
         self.renderer.load_scene(&scene);
         self.camera.frame(&scene.bounds());
         self.colorway = None;
+        self.drape = None;
         self.scene = Some(scene);
+    }
+
+    /// Replaces the garment with a poncho of `fabric` that drops onto a
+    /// mannequin and settles. Frames keep coming until it comes to rest.
+    pub fn load_drape_demo(&mut self, fabric: FabricPreset) {
+        let drape = DrapeScene::poncho(fabric);
+        self.load_scene(drape.scene);
+        self.drape = Some(ActiveDrape {
+            fabric,
+            playback: ClothPlayback::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH),
+        });
+    }
+
+    /// Drops the cloth again; does nothing without a drape demo.
+    pub fn restart_drape(&mut self) {
+        if let Some(drape) = &mut self.drape {
+            drape.playback.restart();
+        }
+    }
+
+    /// The fabric being draped, if a drape demo is loaded.
+    pub fn drape_fabric(&self) -> Option<FabricPreset> {
+        self.drape.as_ref().map(|drape| drape.fabric)
     }
 
     /// Loads a binary glTF (`.glb`) from memory.
@@ -65,11 +94,23 @@ impl GarmentViewer {
             // Resuming after a pause: start from a zero time step, not a jump.
             self.timer.reset();
         }
-        self.camera.update(self.timer.tick(now_seconds));
+        let elapsed = self.timer.tick(now_seconds);
+        self.camera.update(elapsed);
+        let cloth_moving = self.advance_drape(elapsed);
         self.renderer.render(&self.camera.view(self.renderer.aspect_ratio()))?;
 
-        self.at_rest = !self.camera.is_animating();
+        self.at_rest = !self.camera.is_animating() && !cloth_moving;
         Ok(!self.at_rest)
+    }
+
+    /// Steps the cloth and uploads its new shape. Returns `true` while it moves.
+    fn advance_drape(&mut self, elapsed: f32) -> bool {
+        let Some(drape) = &mut self.drape else {
+            return false;
+        };
+        let moving = drape.playback.advance(elapsed);
+        drape.playback.upload(&mut self.renderer);
+        moving
     }
 
     /// Orbits by a pointer drag of `pixels`.
@@ -151,4 +192,11 @@ impl GarmentViewer {
         self.colorway = colorway;
         self.renderer.set_colorway(colorway);
     }
+}
+
+/// A drape demo in progress.
+#[derive(Debug)]
+struct ActiveDrape {
+    fabric: FabricPreset,
+    playback: ClothPlayback,
 }

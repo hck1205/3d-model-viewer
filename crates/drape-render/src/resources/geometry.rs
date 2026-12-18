@@ -17,6 +17,8 @@ pub struct SceneGeometry {
     index_buffer: wgpu::Buffer,
     /// `ranges[mesh][primitive]`
     pub ranges: Vec<Vec<PrimitiveRange>>,
+    /// `vertex_counts[mesh][primitive]`, to validate in-place updates.
+    vertex_counts: Vec<Vec<u32>>,
 }
 
 impl SceneGeometry {
@@ -30,16 +32,45 @@ impl SceneGeometry {
             })
         };
         Self {
-            vertex_buffer: create("scene vertices", bytemuck::cast_slice(&packed.vertices), wgpu::BufferUsages::VERTEX),
+            vertex_buffer: create(
+                "scene vertices",
+                bytemuck::cast_slice(&packed.vertices),
+                // COPY_DST: simulated cloth rewrites its vertices in place.
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            ),
             index_buffer: create("scene indices", bytemuck::cast_slice(&packed.indices), wgpu::BufferUsages::INDEX),
             ranges: packed.ranges,
+            vertex_counts: vertex_counts(meshes),
         }
+    }
+
+    /// Overwrites the vertices of one primitive. Topology is unchanged, so
+    /// only the vertex bytes are uploaded: no buffer is recreated.
+    /// Returns `false` (and writes nothing) if the primitive does not exist
+    /// or `vertices` has a different length.
+    pub fn write_vertices(&self, queue: &wgpu::Queue, mesh: usize, primitive: usize, vertices: &[Vertex]) -> bool {
+        let Some(range) = self.ranges.get(mesh).and_then(|ranges| ranges.get(primitive)) else {
+            return false;
+        };
+        if self.vertex_counts[mesh][primitive] as usize != vertices.len() {
+            return false;
+        }
+        let offset = range.base_vertex as u64 * Vertex::SIZE_IN_BYTES as u64;
+        queue.write_buffer(&self.vertex_buffer, offset, bytemuck::cast_slice(vertices));
+        true
     }
 
     pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {
         pass.set_vertex_buffer(0, self.vertex_buffer.slice(..));
         pass.set_index_buffer(self.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
     }
+}
+
+fn vertex_counts(meshes: &[Mesh]) -> Vec<Vec<u32>> {
+    meshes
+        .iter()
+        .map(|mesh| mesh.primitives.iter().map(|primitive| primitive.vertices.len() as u32).collect())
+        .collect()
 }
 
 #[derive(Debug, Default)]
