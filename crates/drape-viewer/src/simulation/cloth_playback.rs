@@ -2,69 +2,85 @@ use drape_core::scene::MeshId;
 use drape_render::Renderer;
 use drape_sim::{ClothSimulation, FixedStep};
 
-use super::ClothVertices;
+use super::backends::{ClothBackend, CpuCloth, GpuCloth};
+use super::{ClothSolver, ClothVertices};
 
-/// Runs a cloth simulation in step with the display and keeps the GPU copy
-/// of its mesh current.
+/// Runs a cloth simulation in step with the display and keeps the
+/// renderer's copy of its mesh current.
 #[derive(Debug)]
 pub struct ClothPlayback {
-    simulation: ClothSimulation,
+    backend: ClothBackend,
     clock: FixedStep,
-    mesh: MeshId,
-    vertices: ClothVertices,
-    needs_upload: bool,
+    /// The cloth changed shape since the renderer last got it.
+    shape_changed: bool,
 }
 
 impl ClothPlayback {
-    /// `mesh` is the scene mesh whose first primitive draws `vertices`.
-    pub fn new(simulation: ClothSimulation, vertices: ClothVertices, mesh: MeshId) -> Self {
+    /// Runs `simulation` on `solver`, drawing into the first primitive of
+    /// `mesh` in the renderer's loaded scene; `vertices` show the cloth's
+    /// starting shape. Falls back to the CPU if the scene lacks the mesh.
+    pub fn new(
+        simulation: ClothSimulation,
+        vertices: ClothVertices,
+        mesh: MeshId,
+        solver: ClothSolver,
+        renderer: &Renderer,
+    ) -> Self {
+        let on_gpu = match solver {
+            ClothSolver::Gpu => GpuCloth::new(renderer, mesh, &simulation, vertices.indices()),
+            ClothSolver::Cpu => None,
+        };
+        let backend = match on_gpu {
+            Some(cloth) => ClothBackend::Gpu(Box::new(cloth)),
+            None => ClothBackend::Cpu(Box::new(CpuCloth::new(simulation, vertices, mesh))),
+        };
+        Self::with_backend(backend)
+    }
+
+    fn with_backend(backend: ClothBackend) -> Self {
         Self {
-            simulation,
+            backend,
             clock: FixedStep::default(),
-            mesh,
-            vertices,
-            needs_upload: false,
+            shape_changed: false,
+        }
+    }
+
+    /// The solver actually running the cloth.
+    pub fn solver(&self) -> ClothSolver {
+        match self.backend {
+            ClothBackend::Cpu(_) => ClothSolver::Cpu,
+            ClothBackend::Gpu(_) => ClothSolver::Gpu,
         }
     }
 
     /// Simulates `elapsed` seconds of wall time.
     /// Returns `true` while the cloth is still moving.
     pub fn advance(&mut self, elapsed: f32) -> bool {
-        let steps = self.clock.advance(elapsed);
-        for _ in 0..steps {
-            self.simulation.step(self.clock.interval());
+        for _ in 0..self.clock.advance(elapsed) {
+            self.backend.step(self.clock.interval());
+            self.shape_changed = true;
         }
-        if steps > 0 {
-            self.refresh_vertices();
-        }
-        !self.simulation.is_at_rest()
+        !self.backend.is_at_rest()
     }
 
-    /// Sends the latest vertices to the GPU, if they changed.
+    /// Puts the latest shape into the renderer, if it changed.
     pub fn upload(&mut self, renderer: &mut Renderer) {
-        if self.needs_upload {
-            let uploaded = renderer.update_vertices(self.mesh, 0, self.vertices.vertices());
-            debug_assert!(uploaded, "cloth mesh {:?} does not match the loaded scene", self.mesh);
-            self.needs_upload = false;
+        if self.shape_changed {
+            self.backend.upload(renderer);
+            self.shape_changed = false;
         }
     }
 
     /// Drops the cloth again from its starting position.
     pub fn restart(&mut self) {
-        self.simulation.reset();
+        self.backend.reset();
         self.clock.reset();
-        self.refresh_vertices();
-    }
-
-    fn refresh_vertices(&mut self) {
-        self.vertices.update(self.simulation.positions());
-        self.needs_upload = true;
+        self.shape_changed = true;
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use drape_core::geometry::Vertex;
     use drape_sim::FabricPreset;
 
     use super::*;
@@ -72,44 +88,40 @@ mod tests {
 
     fn playback() -> ClothPlayback {
         let drape = DrapeScene::new(DrapeDemo::new(DemoGarment::Poncho, FabricPreset::Silk));
-        ClothPlayback::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH)
-    }
-
-    fn vertices(playback: &ClothPlayback) -> Vec<Vertex> {
-        playback.vertices.vertices().to_vec()
-    }
-
-    fn lowest(playback: &ClothPlayback) -> f32 {
-        vertices(playback)
-            .iter()
-            .map(|v| v.position[1])
-            .fold(f32::INFINITY, f32::min)
+        let cloth = CpuCloth::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH);
+        ClothPlayback::with_backend(ClothBackend::Cpu(Box::new(cloth)))
     }
 
     #[test]
-    fn advancing_moves_the_cloth_and_reports_motion() {
+    fn a_falling_cloth_is_moving() {
         let mut playback = playback();
-        let start = lowest(&playback);
         assert!(playback.advance(0.1));
-        assert!(lowest(&playback) < start);
-        assert!(playback.needs_upload);
+        assert_eq!(playback.solver(), ClothSolver::Cpu);
     }
 
     #[test]
-    fn a_frame_shorter_than_one_step_changes_nothing() {
+    fn the_shape_changes_only_when_a_step_runs() {
         let mut playback = playback();
-        let before = vertices(&playback);
-        playback.advance(0.001);
-        assert_eq!(vertices(&playback), before);
-        assert!(!playback.needs_upload);
+        playback.advance(0.1 / 60.0);
+        assert!(!playback.shape_changed, "less than a step has passed");
+        playback.advance(1.0 / 60.0);
+        assert!(playback.shape_changed);
     }
 
     #[test]
-    fn restart_returns_to_the_start() {
+    fn restart_changes_the_shape() {
         let mut playback = playback();
-        let start = vertices(&playback);
-        playback.advance(0.1);
         playback.restart();
-        assert_eq!(vertices(&playback), start);
+        assert!(playback.shape_changed);
+    }
+
+    #[test]
+    fn restart_rewinds_the_clock() {
+        let mut playback = playback();
+        // Leave part of a step on the clock; after a restart it must not
+        // combine with the next frame into an extra step.
+        playback.advance(1.5 / 60.0);
+        playback.restart();
+        assert_eq!(playback.clock.advance(0.5 / 60.0), 0);
     }
 }

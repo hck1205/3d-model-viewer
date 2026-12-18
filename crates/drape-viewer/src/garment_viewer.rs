@@ -5,7 +5,7 @@ use drape_render::{RenderSettings, Renderer, SurfaceTarget};
 use glam::Vec2;
 
 use crate::ViewerError;
-use crate::simulation::{ClothPlayback, DrapeDemo, DrapeScene};
+use crate::simulation::{ClothPlayback, ClothSolver, DrapeDemo, DrapeScene};
 
 /// A garment on screen, with its camera and colorway state, optionally
 /// draped by the cloth simulation.
@@ -21,6 +21,7 @@ pub struct GarmentViewer {
     scene: Option<Scene>,
     colorway: Option<ColorwayId>,
     drape: Option<ActiveDrape>,
+    cloth_solver: ClothSolver,
     viewport_height: f32,
     at_rest: bool,
 }
@@ -38,6 +39,7 @@ impl GarmentViewer {
             scene: None,
             colorway: None,
             drape: None,
+            cloth_solver: ClothSolver::default(),
             viewport_height: size.1 as f32,
             at_rest: true,
         })
@@ -54,14 +56,35 @@ impl GarmentViewer {
 
     /// Replaces the garment with `demo`: cloth that is sewn (if it has
     /// seams), drapes onto a mannequin and settles. Frames keep coming until
-    /// it comes to rest.
+    /// it comes to rest. The cloth runs on the [`cloth_solver`](Self::cloth_solver).
     pub fn load_drape_demo(&mut self, demo: DrapeDemo) {
         let drape = DrapeScene::new(demo);
         self.load_scene(drape.scene);
-        self.drape = Some(ActiveDrape {
-            demo,
-            playback: ClothPlayback::new(drape.simulation, drape.vertices, DrapeScene::CLOTH_MESH),
-        });
+        let playback = ClothPlayback::new(
+            drape.simulation,
+            drape.vertices,
+            DrapeScene::CLOTH_MESH,
+            self.cloth_solver,
+            &self.renderer,
+        );
+        self.drape = Some(ActiveDrape { demo, playback });
+    }
+
+    /// Where cloth is simulated: the solver chosen, or the one a running
+    /// drape demo actually uses (the CPU, if the GPU could not take it).
+    pub fn cloth_solver(&self) -> ClothSolver {
+        self.drape
+            .as_ref()
+            .map_or(self.cloth_solver, |drape| drape.playback.solver())
+    }
+
+    /// Simulates cloth on `solver` from now on; a running drape demo starts
+    /// over on it.
+    pub fn set_cloth_solver(&mut self, solver: ClothSolver) {
+        self.cloth_solver = solver;
+        if let Some(demo) = self.drape_demo() {
+            self.load_drape_demo(demo);
+        }
     }
 
     /// Drops the cloth again; does nothing without a drape demo.

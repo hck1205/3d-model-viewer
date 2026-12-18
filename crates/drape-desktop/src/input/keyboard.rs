@@ -10,6 +10,7 @@ pub enum ViewerCommand {
     RestartDrape,
     NextFabric,
     NextGarment,
+    SwitchClothSolver,
     Exit,
 }
 
@@ -19,7 +20,7 @@ pub fn pressed_key(event: &KeyEvent) -> Option<&Key> {
 }
 
 /// Key bindings: F frame, C colorway, T turntable, R drape again,
-/// N next fabric, G next garment, Esc quit.
+/// N next fabric, G next garment, S switch GPU/CPU cloth solver, Esc quit.
 pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
     match key {
         Key::Named(NamedKey::Escape) => Some(ViewerCommand::Exit),
@@ -30,6 +31,7 @@ pub fn command_for_key(key: &Key) -> Option<ViewerCommand> {
             "r" => Some(ViewerCommand::RestartDrape),
             "n" => Some(ViewerCommand::NextFabric),
             "g" => Some(ViewerCommand::NextGarment),
+            "s" => Some(ViewerCommand::SwitchClothSolver),
             _ => None,
         },
         _ => None,
@@ -55,6 +57,7 @@ mod tests {
         assert_eq!(command_for_key(&character("r")), Some(ViewerCommand::RestartDrape));
         assert_eq!(command_for_key(&character("N")), Some(ViewerCommand::NextFabric));
         assert_eq!(command_for_key(&character("g")), Some(ViewerCommand::NextGarment));
+        assert_eq!(command_for_key(&character("s")), Some(ViewerCommand::SwitchClothSolver));
     }
 
     #[test]

@@ -7,15 +7,35 @@ use glam::Vec3A;
 /// not by instantaneous speed: free-hanging edges of stiff fabric keep a
 /// sub-millimetre tremor that a speed check reads as motion forever, while
 /// net displacement shows the cloth has visually come to rest.
+///
+/// The detector only keeps time and judges; the solver measures. It keeps
+/// the positions a window starts from and, when asked, reports how far the
+/// farthest particle has moved since — on the GPU that report arrives a few
+/// frames later, which is why the two halves are separate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RestDetector {
     rest_speed: f32,
     window: f32,
     max_duration: f32,
-    window_start: Vec<Vec3A>,
+    window_open: bool,
     window_elapsed: f32,
     elapsed: f32,
     settled: bool,
+}
+
+/// What the solver should do with the positions after a step.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RestCheck {
+    Continue,
+    /// Keep the current positions as the start of a window.
+    Snapshot,
+    /// A window of `seconds` has ended: conclude it with the largest
+    /// displacement since the snapshot
+    /// ([`SimulationProgress::conclude_rest_window`](super::SimulationProgress::conclude_rest_window)),
+    /// then take a new snapshot.
+    MeasureAndSnapshot {
+        seconds: f32,
+    },
 }
 
 impl RestDetector {
@@ -26,25 +46,33 @@ impl RestDetector {
             rest_speed,
             window,
             max_duration,
-            window_start: Vec::new(),
+            window_open: false,
             window_elapsed: 0.0,
             elapsed: 0.0,
             settled: false,
         }
     }
 
-    /// Records the `positions` reached after a step of `dt` seconds.
-    pub fn observe(&mut self, positions: &[Vec3A], dt: f32) {
+    /// Records a step of `dt` seconds.
+    pub fn advance(&mut self, dt: f32) -> RestCheck {
         self.elapsed += dt;
+        if !self.window_open {
+            self.window_open = true;
+            return RestCheck::Snapshot;
+        }
         self.window_elapsed += dt;
-        if self.window_start.len() != positions.len() {
-            self.start_window(positions);
-            return;
+        if self.window_elapsed < self.window {
+            return RestCheck::Continue;
         }
-        if self.window_elapsed >= self.window {
-            self.settled = max_distance(&self.window_start, positions) < self.rest_speed * self.window_elapsed;
-            self.start_window(positions);
-        }
+        let seconds = self.window_elapsed;
+        self.window_elapsed = 0.0;
+        RestCheck::MeasureAndSnapshot { seconds }
+    }
+
+    /// Judges a window of `seconds` in which no particle ended up farther
+    /// than `max_displacement` metres from where it started.
+    pub fn conclude(&mut self, max_displacement: f32, seconds: f32) {
+        self.settled = max_displacement < self.rest_speed * seconds;
     }
 
     pub fn is_at_rest(&self) -> bool {
@@ -52,20 +80,12 @@ impl RestDetector {
     }
 
     pub fn reset(&mut self) {
-        self.window_start.clear();
-        self.window_elapsed = 0.0;
-        self.elapsed = 0.0;
-        self.settled = false;
-    }
-
-    fn start_window(&mut self, positions: &[Vec3A]) {
-        self.window_start.clear();
-        self.window_start.extend_from_slice(positions);
-        self.window_elapsed = 0.0;
+        *self = Self::new(self.rest_speed, self.window, self.max_duration);
     }
 }
 
-fn max_distance(before: &[Vec3A], after: &[Vec3A]) -> f32 {
+/// How far the farthest particle has moved from `before` to `after`.
+pub fn max_displacement(before: &[Vec3A], after: &[Vec3A]) -> f32 {
     before
         .iter()
         .zip(after)
@@ -80,57 +100,92 @@ mod tests {
 
     const DT: f32 = 0.1;
 
-    fn detector() -> RestDetector {
-        RestDetector::new(0.1, 0.5, 10.0)
+    /// A detector watching one particle, measured on the CPU.
+    struct Watch {
+        detector: RestDetector,
+        position: Vec3A,
+        window_start: Vec3A,
     }
 
-    /// Feeds `steps` steps in which the single particle moves `per_step` metres.
-    fn run(detector: &mut RestDetector, position: &mut Vec3A, per_step: f32, steps: usize) {
-        for _ in 0..steps {
-            position.x += per_step;
-            detector.observe(&[*position], DT);
+    impl Watch {
+        fn new() -> Self {
+            Self {
+                detector: RestDetector::new(0.1, 0.5, 10.0),
+                position: Vec3A::ZERO,
+                window_start: Vec3A::ZERO,
+            }
+        }
+
+        fn step_to(&mut self, position: Vec3A) {
+            self.position = position;
+            match self.detector.advance(DT) {
+                RestCheck::Continue => {}
+                RestCheck::Snapshot => self.window_start = position,
+                RestCheck::MeasureAndSnapshot { seconds } => {
+                    let moved = max_displacement(&[self.window_start], &[position]);
+                    self.detector.conclude(moved, seconds);
+                    self.window_start = position;
+                }
+            }
+        }
+
+        /// `steps` steps in which the particle moves `per_step` metres.
+        fn run(&mut self, per_step: f32, steps: usize) {
+            for _ in 0..steps {
+                self.step_to(self.position + Vec3A::X * per_step);
+            }
         }
     }
 
     #[test]
     fn rests_after_a_whole_window_of_slow_motion() {
-        let (mut detector, mut position) = (detector(), Vec3A::ZERO);
-        run(&mut detector, &mut position, 0.001, 5);
-        assert!(!detector.is_at_rest(), "the first observation only opens the window");
-        run(&mut detector, &mut position, 0.001, 5);
-        assert!(detector.is_at_rest());
+        let mut watch = Watch::new();
+        watch.run(0.001, 5);
+        assert!(!watch.detector.is_at_rest(), "the first step only opens the window");
+        watch.run(0.001, 5);
+        assert!(watch.detector.is_at_rest());
     }
 
     #[test]
     fn steady_motion_is_not_rest() {
-        let (mut detector, mut position) = (detector(), Vec3A::ZERO);
-        run(&mut detector, &mut position, 0.05, 30);
-        assert!(!detector.is_at_rest());
+        let mut watch = Watch::new();
+        watch.run(0.05, 30);
+        assert!(!watch.detector.is_at_rest());
     }
 
     #[test]
     fn trembling_in_place_counts_as_rest() {
-        let (mut detector, mut position) = (detector(), Vec3A::ZERO);
+        let mut watch = Watch::new();
         for step in 0..20 {
             // ±5 mm every step: fast, but going nowhere.
-            position.x = if step % 2 == 0 { 0.005 } else { -0.005 };
-            detector.observe(&[position], DT);
+            watch.step_to(Vec3A::X * if step % 2 == 0 { 0.005 } else { -0.005 });
         }
-        assert!(detector.is_at_rest());
+        assert!(watch.detector.is_at_rest());
+    }
+
+    #[test]
+    fn windows_open_then_close_every_window_length() {
+        let mut detector = RestDetector::new(0.1, 0.5, 10.0);
+        let checks: Vec<RestCheck> = (0..7).map(|_| detector.advance(DT)).collect();
+        assert_eq!(checks[0], RestCheck::Snapshot);
+        assert!(checks[1..5].iter().all(|check| *check == RestCheck::Continue));
+        assert!(matches!(checks[5], RestCheck::MeasureAndSnapshot { seconds } if (seconds - 0.5).abs() < 1e-6));
+        assert_eq!(checks[6], RestCheck::Continue);
     }
 
     #[test]
     fn gives_up_after_the_time_limit() {
-        let (mut detector, mut position) = (detector(), Vec3A::ZERO);
-        run(&mut detector, &mut position, 1.0, 100);
-        assert!(detector.is_at_rest());
+        let mut watch = Watch::new();
+        watch.run(1.0, 100);
+        assert!(watch.detector.is_at_rest());
     }
 
     #[test]
     fn reset_starts_over() {
-        let (mut detector, mut position) = (detector(), Vec3A::ZERO);
-        run(&mut detector, &mut position, 0.0, 20);
-        detector.reset();
-        assert!(!detector.is_at_rest());
+        let mut watch = Watch::new();
+        watch.run(0.0, 20);
+        watch.detector.reset();
+        assert!(!watch.detector.is_at_rest());
+        assert_eq!(watch.detector.advance(DT), RestCheck::Snapshot);
     }
 }

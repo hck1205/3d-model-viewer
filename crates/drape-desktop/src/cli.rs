@@ -1,18 +1,19 @@
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use anyhow::bail;
-use drape_viewer::{DemoGarment, DrapeDemo, FabricPreset};
+use drape_viewer::{ClothSolver, DemoGarment, DrapeDemo, FabricPreset};
 
 const USAGE: &str = "usage: drape-desktop <model.glb | model.gltf>
-       drape-desktop --drape [top | poncho] [silk | cotton | denim]";
+       drape-desktop --drape [top | poncho] [silk | cotton | denim] [gpu | cpu]";
 
 /// What the window shows.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Content {
     /// A garment file from disk.
     Model(PathBuf),
-    /// A garment sewn and draped onto a mannequin.
-    Drape(DrapeDemo),
+    /// A garment sewn and draped onto a mannequin by `solver`.
+    Drape { demo: DrapeDemo, solver: ClothSolver },
 }
 
 /// Command-line arguments.
@@ -29,7 +30,7 @@ impl ViewerArgs {
     fn parse(args: impl Iterator<Item = String>) -> anyhow::Result<Self> {
         let args: Vec<String> = args.collect();
         let content = match args.as_slice() {
-            [flag, options @ ..] if flag == "--drape" => Content::Drape(parse_drape(options)?),
+            [flag, options @ ..] if flag == "--drape" => parse_drape(options)?,
             [path] if !path.starts_with('-') => Content::Model(PathBuf::from(path)),
             _ => bail!(USAGE),
         };
@@ -39,26 +40,36 @@ impl ViewerArgs {
     pub fn window_title(&self) -> String {
         match &self.content {
             Content::Model(path) => format!("Drape — {}", path.file_name().unwrap_or_default().to_string_lossy()),
-            Content::Drape(_) => "Drape — draping".to_owned(),
+            Content::Drape { .. } => "Drape — draping".to_owned(),
         }
     }
 }
 
-/// Up to one garment and one fabric name, in either order.
-fn parse_drape(options: &[String]) -> anyhow::Result<DrapeDemo> {
-    let (mut garment, mut fabric) = (None, None);
+/// Up to one garment, one fabric and one solver name, in any order.
+fn parse_drape(options: &[String]) -> anyhow::Result<Content> {
+    let mut garment: Option<DemoGarment> = None;
+    let mut fabric: Option<FabricPreset> = None;
+    let mut solver: Option<ClothSolver> = None;
     for option in options {
-        match (option.parse::<DemoGarment>(), option.parse::<FabricPreset>()) {
-            (Ok(named), _) if garment.is_none() => garment = Some(named),
-            (_, Ok(named)) if fabric.is_none() => fabric = Some(named),
-            _ => bail!("unexpected \"{option}\"\n{USAGE}"),
+        let taken = take_once(&mut garment, option) || take_once(&mut fabric, option) || take_once(&mut solver, option);
+        if !taken {
+            bail!("unexpected \"{option}\"\n{USAGE}");
         }
     }
     let default = DrapeDemo::default();
-    Ok(DrapeDemo::new(
-        garment.unwrap_or(default.garment),
-        fabric.unwrap_or(default.fabric),
-    ))
+    Ok(Content::Drape {
+        demo: DrapeDemo::new(garment.unwrap_or(default.garment), fabric.unwrap_or(default.fabric)),
+        solver: solver.unwrap_or_default(),
+    })
+}
+
+/// Fills `slot` with `option` if it is still empty and `option` names a `T`.
+fn take_once<T: FromStr>(slot: &mut Option<T>, option: &str) -> bool {
+    if slot.is_some() {
+        return false;
+    }
+    *slot = option.parse().ok();
+    slot.is_some()
 }
 
 #[cfg(test)]
@@ -70,8 +81,12 @@ mod tests {
     }
 
     fn drape(args: &[&str]) -> DrapeDemo {
+        solved_drape(args).0
+    }
+
+    fn solved_drape(args: &[&str]) -> (DrapeDemo, ClothSolver) {
         match parse(args).unwrap().content {
-            Content::Drape(demo) => demo,
+            Content::Drape { demo, solver } => (demo, solver),
             other => panic!("expected a drape demo, got {other:?}"),
         }
     }
@@ -116,6 +131,13 @@ mod tests {
         assert!(parse(&["--drape", "wool"]).is_err());
         assert!(parse(&["--drape", "silk", "denim"]).is_err());
         assert!(parse(&["--drape", "top", "poncho"]).is_err());
+        assert!(parse(&["--drape", "gpu", "cpu"]).is_err());
+    }
+
+    #[test]
+    fn drape_runs_on_the_gpu_unless_told_otherwise() {
+        assert_eq!(solved_drape(&["--drape"]).1, ClothSolver::Gpu);
+        assert_eq!(solved_drape(&["--drape", "cpu", "poncho"]).1, ClothSolver::Cpu);
     }
 
     #[test]

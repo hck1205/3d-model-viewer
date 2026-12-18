@@ -11,6 +11,7 @@ drape-core.workspace = true
 drape-assets.workspace = true
 drape-render.workspace = true
 drape-sim.workspace = true
+drape-sim-gpu.workspace = true
 glam.workspace = true
 thiserror.workspace = true
 

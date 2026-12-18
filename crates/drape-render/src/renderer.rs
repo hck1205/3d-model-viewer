@@ -5,7 +5,7 @@ use drape_core::scene::{ColorwayId, MeshId, Scene};
 use crate::RenderError;
 use crate::gpu::{GpuContext, RenderTargets, SurfaceState};
 use crate::pipeline::{PbrPipelines, TargetDescription};
-use crate::resources::SharedResources;
+use crate::resources::{SharedResources, VertexSlot};
 use crate::scene::{DrawList, GpuScene, record_draws};
 use crate::settings::RenderSettings;
 use crate::uniforms::{FrameBindings, FrameUniforms};
@@ -87,6 +87,18 @@ impl Renderer {
                 .geometry
                 .write_vertices(&self.gpu.queue, mesh.index(), primitive, vertices)
         })
+    }
+
+    /// Where a primitive's vertices live on the GPU, so a compute shader
+    /// (e.g. a GPU cloth solver) can write them directly.
+    pub fn vertex_slot(&self, mesh: MeshId, primitive: usize) -> Option<VertexSlot<'_>> {
+        self.scene.as_ref()?.geometry.vertex_slot(mesh.index(), primitive)
+    }
+
+    /// The device and queue everything is rendered with, for GPU work that
+    /// shares resources with the renderer.
+    pub fn device_and_queue(&self) -> (&wgpu::Device, &wgpu::Queue) {
+        (&self.gpu.device, &self.gpu.queue)
     }
 
     /// Switches colorway instantly: only material bindings change.

@@ -38,4 +38,7 @@ pub use fabric::{Fabric, FabricPreset, UnknownFabric};
 pub use garment::{Garment, Piece, Placement, Seam, SeamEdge, SewnGarment, sleeveless_top};
 pub use pattern::{Pattern, PatternMesh, mesh_pattern};
 pub use settings::SimulationSettings;
-pub use solver::{ClothSimulation, FixedStep};
+pub use solver::{
+    ClothSimulation, DistanceConstraints, FixedStep, Link, RestCheck, SimulationParts, SimulationProgress, StepForces,
+    Stitches,
+};

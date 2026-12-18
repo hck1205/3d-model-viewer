@@ -14,7 +14,12 @@ const elements = {
   colorways: byId('colorways'),
   fileInputs: [byId('file-input'), byId('file-input-panel')],
   viewControls: { turntable: byId('turntable'), exposure: byId('exposure'), frame: byId('frame') },
-  drapeControls: { garments: byId('drape-garments'), fabrics: byId('fabrics'), replay: byId('replay-drape') },
+  drapeControls: {
+    garments: byId('drape-garments'),
+    fabrics: byId('fabrics'),
+    solvers: byId('cloth-solvers'),
+    replay: byId('replay-drape'),
+  },
 };
 const status = new StatusLine(byId('status'));
 
@@ -52,6 +57,11 @@ async function main() {
   bindReplayButton(elements.drapeControls.replay, viewer);
 
   const query = new URLSearchParams(location.search);
+  const solver = query.get('solver');
+  if (solver) {
+    viewer.setClothSolver(solver);
+    refreshGarmentUi(viewer);
+  }
   const modelUrl = query.get('model');
   const drapeFabric = query.get('drape');
   const drapeGarment = query.get('garment');

@@ -9,6 +9,15 @@ pub struct PrimitiveRange {
     pub base_vertex: i32,
 }
 
+/// The vertices of one primitive inside the scene's vertex buffer, which
+/// holds tightly packed [`Vertex`] values and allows storage access.
+#[derive(Debug, Clone, Copy)]
+pub struct VertexSlot<'a> {
+    pub buffer: &'a wgpu::Buffer,
+    pub first_vertex: u32,
+    pub vertex_count: u32,
+}
+
 /// All scene geometry packed into a single vertex and a single index buffer,
 /// so buffers are bound once per frame rather than once per draw.
 #[derive(Debug)]
@@ -35,8 +44,9 @@ impl SceneGeometry {
             vertex_buffer: create(
                 "scene vertices",
                 bytemuck::cast_slice(&packed.vertices),
-                // COPY_DST: simulated cloth rewrites its vertices in place.
-                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                // Simulated cloth rewrites its vertices in place: from the CPU
+                // (COPY_DST) or from a compute shader (STORAGE).
+                wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE,
             ),
             index_buffer: create(
                 "scene indices",
@@ -62,6 +72,17 @@ impl SceneGeometry {
         let offset = range.base_vertex as u64 * Vertex::SIZE_IN_BYTES as u64;
         queue.write_buffer(&self.vertex_buffer, offset, bytemuck::cast_slice(vertices));
         true
+    }
+
+    /// Where the vertices of one primitive live, for a compute shader to
+    /// write them; `None` if the primitive does not exist.
+    pub fn vertex_slot(&self, mesh: usize, primitive: usize) -> Option<VertexSlot<'_>> {
+        let range = self.ranges.get(mesh)?.get(primitive)?;
+        Some(VertexSlot {
+            buffer: &self.vertex_buffer,
+            first_vertex: range.base_vertex as u32,
+            vertex_count: self.vertex_counts[mesh][primitive],
+        })
     }
 
     pub fn bind(&self, pass: &mut wgpu::RenderPass<'_>) {

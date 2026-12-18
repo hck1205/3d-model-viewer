@@ -11,7 +11,8 @@
 | `drape-assets` | glTF 2.0 임포터 → `Scene` | core, gltf |
 | `drape-render` | wgpu 렌더러 (패브릭 PBR, 컬러웨이 전환, 정점 실시간 갱신) | core, wgpu |
 | `drape-sim` | 천 시뮬레이션 (small-step XPBD, 바디 충돌·마찰, 원단 프리셋) + 2D 패턴 삼각분할·봉제. 렌더링 무관 | glam |
-| `drape-viewer` | 플랫폼 무관 뷰어 파사드 `GarmentViewer` — 로딩·카메라·컬러웨이·드레이핑·온디맨드 렌더링 | core, assets, render, sim |
+| `drape-sim-gpu` | 같은 솔버의 WebGPU 컴퓨트 백엔드. 결과를 렌더러 정점 버퍼에 직접 기록 (CPU 왕복 없음) | sim, wgpu |
+| `drape-viewer` | 플랫폼 무관 뷰어 파사드 `GarmentViewer` — 로딩·카메라·컬러웨이·드레이핑(GPU/CPU 솔버)·온디맨드 렌더링 | core, assets, render, sim, sim-gpu |
 | `drape-web` | WASM 바인딩 — JS 타입 ↔ `GarmentViewer` 변환만 (DOM 미관여) | core, viewer |
 | `drape-desktop` | 네이티브 데스크톱 앱 (winit, 개발·디버깅용) | core, assets, viewer |
 
@@ -42,9 +43,15 @@ crates/
 │   ├── body/        collider · mannequin · tessellation
 │   ├── pattern/     outline · delaunay · pattern_mesh   (2D 패턴 → 삼각분할)
 │   ├── garment/     sewing · seam · placement · sleeveless_top   (패턴 조각 배치·봉제)
-│   └── solver/      simulation · phase · particles · distance · stitches · contacts · rest_detector · fixed_step
+│   └── solver/      simulation · progress(봉합·드레이프·안착 진행) · phase · particles · coloring · distance · stitches · contacts · rest_detector · fixed_step
 ├── drape-sim/tests/ 낙하·충돌·안착(draping) · 봉제·드레이핑(sewing) 통합 테스트
-├── drape-viewer/src/ garment_viewer · error · simulation/(drape_demo · drape_scene · cloth_playback · cloth_vertices · fabric_look)
+├── drape-sim-gpu/src/
+│   ├── buffers/     particles · constraints · surface   (GPU 버퍼 업로드·배치 오프셋)
+│   ├── kernels/     layouts · pipelines · bind_groups · dispatches(스텝 기록)
+│   ├── shaders/     common · batch · predict · links · stitches · contacts · surface · measure (.wgsl)
+│   └── simulation · measurements(비동기 리드백) · seam_watch · steps_in_flight(백프레셔) · gpu_types · vertex_target
+├── drape-sim-gpu/tests/ CPU 솔버 대비 일치·봉제·정점 직접 기록·리셋 (GPU 어댑터 없으면 건너뜀)
+├── drape-viewer/src/ garment_viewer · error · simulation/(drape_demo · drape_scene · cloth_playback · cloth_solver · backends/(cpu_cloth · gpu_cloth) · cloth_vertices · fabric_look)
 ├── drape-web/src/   bootstrap · viewer
 └── drape-desktop/src/
     ├── app/         handler · session
@@ -90,7 +97,8 @@ viewer.setTurntable(true);
 - **Reverse-Z** + Depth32Float → 겉감/안감 z-fighting 제거, 4x MSAA
 - **온디맨드 렌더링** (웹·데스크톱 공통): 카메라가 멈추면 렌더 루프도 멈춤 → 유휴 시 GPU·배터리 소모 0
 - 디바이스 픽셀 비율 2x 상한 (그 이상은 비용 대비 체감 이득 미미)
-- **천 시뮬레이션**: SoA + SIMD 정렬(`Vec3A`) 파티클, 제곱거리 조기 탈락 충돌 검사, 정점 버퍼는 재생성 없이 `write_buffer`로 덮어쓰기, 노멀·정점 버퍼 재사용(프레임당 할당 0), 고정 스텝(60 Hz) + 안착 감지 시 정지, 패턴 메시는 삼각형을 행 순서로 정렬(단일 Gauss–Seidel 패스의 수렴·캐시 지역성) — 네이티브 기준 판초 2.4k 파티클 약 4.7 ms/스텝, 민소매 상의 1.7k 파티클 약 3.0 ms/스텝, 웹 60 fps 유지
+- **천 시뮬레이션 (CPU)**: SoA + SIMD 정렬(`Vec3A`) 파티클, 제곱거리 조기 탈락 충돌 검사, 노멀·정점 버퍼 재사용(프레임당 할당 0), 고정 스텝(60 Hz) + 안착 감지 시 정지, 구속을 그래프 컬러링 순서로 저장(단일 Gauss–Seidel 패스 수렴 유지, 메모리 접근 지역성으로 약 30% 단축) — 판초 2.4k 파티클 약 3.2 ms/스텝, 민소매 상의 1.7k 파티클 약 2.2 ms/스텝
+- **천 시뮬레이션 (GPU, 기본)**: 독립 구속 그룹마다 컴퓨트 디스패치 1회(CPU와 같은 순서·같은 결과), 위치는 GPU에 상주하고 정점·노멀을 렌더러 정점 버퍼에 직접 기록(프레임당 CPU↔GPU 전송 0), 스텝당 submit 1회, 안착·봉합 판정은 GPU 리덕션 + 비동기 리드백(대기 없음), 네이티브는 3스텝 백프레셔 — GTX 1070 Ti 기준 1만 파티클까지 약 1.5–1.8 ms/스텝(디스패치 수가 지배), 2.6만 파티클 4.5 ms(CPU 대비 최대 7.8x)
 
 ## 빌드 & 실행
 
@@ -102,7 +110,7 @@ viewer.setTurntable(true);
 cd web
 npm test           # JS SDK 단위 테스트
 npm run build      # 릴리스 WASM + JS 바인딩 → web/pkg
-npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드, ?garment=top|poncho&drape=silk|cotton|denim 로 드레이핑)
+npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 로드, ?garment=top|poncho&drape=silk|cotton|denim 로 드레이핑, &solver=cpu 로 CPU 솔버)
 ```
 
 브라우저: WebGPU 지원 필요 (Chrome·Edge 최신, Safari·Firefox 최신).
@@ -111,12 +119,13 @@ npm run serve      # http://localhost:8080  (?model=/samples/x.glb 로 자동 �
 
 ```sh
 cargo run --release -p drape-desktop -- path/to/garment.glb
-cargo run --release -p drape-desktop -- --drape top silk # 패턴을 마네킹에 봉제·드레이핑 (top | poncho, silk | cotton | denim)
-cargo run --release -p drape-sim --example step_cost    # 시뮬레이션 스텝 비용 측정
+cargo run --release -p drape-desktop -- --drape top silk # 패턴을 마네킹에 봉제·드레이핑 (top | poncho, silk | cotton | denim, gpu | cpu)
+cargo run --release -p drape-sim --example step_cost    # CPU 시뮬레이션 스텝 비용 측정
+cargo run --release -p drape-sim-gpu --example gpu_step_cost  # GPU vs CPU 스텝 비용 비교
 cargo test --workspace
 ```
 
-조작: 좌클릭 드래그 회전 · 우/휠클릭 드래그 이동 · 휠 줌 · `F` 화면 맞춤 · `C` 다음 컬러웨이 · `T` 턴테이블 · `R` 시뮬레이션 처음부터 · `G` 다음 의상 · `N` 다음 원단 · `Esc` 종료
+조작: 좌클릭 드래그 회전 · 우/휠클릭 드래그 이동 · 휠 줌 · `F` 화면 맞춤 · `C` 다음 컬러웨이 · `T` 턴테이블 · `R` 시뮬레이션 처음부터 · `G` 다음 의상 · `N` 다음 원단 · `S` GPU/CPU 솔버 전환 · `Esc` 종료
 
 ### Windows 툴체인 주의
 
@@ -136,7 +145,7 @@ cargo test --workspace
 - [x] M2: `drape-web` — wasm-bindgen + JS SDK + 데모 페이지, 온디맨드 렌더링
 - [x] S1: 천 시뮬레이션 프로토타입 — CPU XPBD, 캡슐 마네킹 충돌·마찰, 원단 프리셋, 안착 시 시뮬레이션·렌더링 정지
 - [x] S2a: 2D 패턴 → 삼각분할(Delaunay) → 원통 배치 → 봉제선 구속으로 봉합 → 드레이핑 (민소매 상의)
-- [ ] S2b: 시뮬레이션 WebGPU 컴퓨트 이전
+- [x] S2b: 시뮬레이션 WebGPU 컴퓨트 이전 — 그래프 컬러링으로 구속을 독립 그룹별 병렬 디스패치(CPU와 같은 순서), 정점·노멀을 렌더러 버퍼에 직접 기록, 안착·봉합 판정은 비동기 리드백
 - [ ] S3: 패턴 편집기, 원단 물성 편집, 결과 glb 저장 · S4: 자기 충돌, 레이어링, 아바타 사이즈·포즈
 - [ ] M2.5: 터치 핀치 줌, WebGL2 폴백 검토, 로딩 진행률, npm 패키지화
 - [ ] M3: HDR 환경맵 IBL, 그림자, SSAO, 비등방성(실크/새틴), 투과(시폰)

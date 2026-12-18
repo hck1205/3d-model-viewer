@@ -87,6 +87,25 @@ export class GarmentViewer {
     this.#loop.invalidate();
   }
 
+  /** Solver names accepted by {@link GarmentViewer#setClothSolver}. @returns {string[]} */
+  static get clothSolvers() {
+    return DrapeViewer.clothSolvers();
+  }
+
+  /** @returns {string} where cloth is simulated: `'gpu'` or `'cpu'` */
+  get clothSolver() {
+    return this.#engine.clothSolver();
+  }
+
+  /**
+   * Simulates cloth on `solver`; a running drape demo starts over on it.
+   * @param {string} solver one of {@link GarmentViewer.clothSolvers}
+   */
+  setClothSolver(solver) {
+    this.#engine.setClothSolver(solver);
+    this.#loop.invalidate();
+  }
+
   /** @returns {string | undefined} the garment being draped, if any */
   get drapeGarment() {
     return this.#engine.drapeGarment();

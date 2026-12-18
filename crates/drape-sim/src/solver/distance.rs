@@ -1,42 +1,80 @@
+use std::ops::Range;
+
 use glam::Vec3A;
+
+use super::coloring::Coloring;
 
 /// Two particles that try to stay `rest_length` apart.
 ///
 /// Endpoints and length sit together (12 bytes), so the solver reads each
 /// constraint from a single cache line.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Link {
-    a: u32,
-    b: u32,
-    rest_length: f32,
+pub struct Link {
+    pub a: u32,
+    pub b: u32,
+    pub rest_length: f32,
 }
 
 /// A set of particle pairs that try to keep their rest distance.
 ///
 /// Used for both stretch (triangle edges) and bending (across hinges); only
 /// the compliance differs.
+///
+/// Links are stored in groups that share no particle (see [`Coloring`]):
+/// a GPU solves each group in one parallel dispatch, and the CPU walks the
+/// same order, so both compute the same result. Within a pass, consecutive
+/// links are independent, which also lets the CPU overlap their work.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DistanceConstraints {
     links: Vec<Link>,
+    groups: Vec<Range<u32>>,
     compliance: f32,
 }
 
 impl DistanceConstraints {
     /// Takes each pair's distance in `positions` (the rest shape) as its rest length.
     pub fn new(pairs: &[[u32; 2]], positions: &[Vec3A], compliance: f32) -> Self {
-        let links = pairs
+        let coloring = Coloring::of_pairs(pairs);
+        let links = coloring
+            .order
             .iter()
-            .map(|&[a, b]| Link {
-                a,
-                b,
-                rest_length: positions[a as usize].distance(positions[b as usize]),
+            .map(|&index| {
+                let [a, b] = pairs[index as usize];
+                Link {
+                    a,
+                    b,
+                    rest_length: positions[a as usize].distance(positions[b as usize]),
+                }
             })
             .collect();
-        Self { links, compliance }
+        Self {
+            links,
+            groups: coloring.groups,
+            compliance,
+        }
     }
 
     pub fn len(&self) -> usize {
         self.links.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.links.is_empty()
+    }
+
+    /// Every link, group after group.
+    pub fn links(&self) -> &[Link] {
+        &self.links
+    }
+
+    /// Spans of [`links`](Self::links) that share no particle.
+    pub fn groups(&self) -> &[Range<u32>] {
+        &self.groups
+    }
+
+    /// Inverse stiffness, in m/N.
+    pub fn compliance(&self) -> f32 {
+        self.compliance
     }
 
     /// One Gauss–Seidel pass of XPBD. With a single pass per substep the
@@ -91,6 +129,15 @@ mod tests {
 
     fn stretched() -> Vec<Vec3A> {
         vec![Vec3A::ZERO, Vec3A::new(2.0, 0.0, 0.0)]
+    }
+
+    #[test]
+    fn links_are_stored_in_independent_groups() {
+        let chain = [Vec3A::ZERO, Vec3A::X, Vec3A::X * 2.0, Vec3A::X * 3.0];
+        let constraints = DistanceConstraints::new(&[[0, 1], [1, 2], [2, 3]], &chain, 0.0);
+        assert_eq!(constraints.groups(), [0..2, 2..3]);
+        let firsts: Vec<u32> = constraints.links().iter().map(|link| link.a).collect();
+        assert_eq!(firsts, [0, 2, 1]);
     }
 
     #[test]

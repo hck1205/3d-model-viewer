@@ -535,6 +535,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "drape-sim-gpu"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "drape-sim",
+ "glam",
+ "pollster",
+ "wgpu",
+]
+
+[[package]]
 name = "drape-viewer"
 version = "0.1.0"
 dependencies = [
@@ -542,6 +553,7 @@ dependencies = [
  "drape-core",
  "drape-render",
  "drape-sim",
+ "drape-sim-gpu",
  "glam",
  "thiserror 2.0.21",
 ]

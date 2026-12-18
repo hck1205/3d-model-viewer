@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use anyhow::Context;
 use drape_core::scene::Scene;
-use drape_viewer::{DrapeDemo, GarmentViewer, RenderSettings};
+use drape_viewer::{ClothSolver, DrapeDemo, GarmentViewer, RenderSettings};
 use winit::event::WindowEvent;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::Window;
@@ -14,7 +14,7 @@ use crate::input::{CameraGesture, MouseController, ViewerCommand, command_for_ke
 #[derive(Debug)]
 pub enum Startup {
     Garment(Scene),
-    Drape(DrapeDemo),
+    Drape { demo: DrapeDemo, solver: ClothSolver },
 }
 
 /// A window showing one garment.
@@ -49,7 +49,10 @@ impl ViewerSession {
         };
         match startup {
             Startup::Garment(scene) => session.viewer.load_scene(scene),
-            Startup::Drape(demo) => session.drape(demo),
+            Startup::Drape { demo, solver } => {
+                session.viewer.set_cloth_solver(solver);
+                session.drape(demo);
+            }
         }
         Ok(session)
     }
@@ -104,13 +107,26 @@ impl ViewerSession {
             ViewerCommand::RestartDrape => self.changed(GarmentViewer::restart_drape),
             ViewerCommand::NextFabric => self.redrape(DrapeDemo::with_next_fabric),
             ViewerCommand::NextGarment => self.redrape(DrapeDemo::with_next_garment),
+            ViewerCommand::SwitchClothSolver => self.switch_cloth_solver(),
             ViewerCommand::Exit => event_loop.exit(),
         }
     }
 
     fn drape(&mut self, demo: DrapeDemo) {
         self.changed(|viewer| viewer.load_drape_demo(demo));
-        self.show_in_title("draping", &demo.to_string());
+        self.show_drape_in_title(demo);
+    }
+
+    /// Moves cloth simulation to the other solver, restarting the drape.
+    fn switch_cloth_solver(&mut self) {
+        self.changed(|viewer| viewer.set_cloth_solver(viewer.cloth_solver().other()));
+        if let Some(demo) = self.viewer.drape_demo() {
+            self.show_drape_in_title(demo);
+        }
+    }
+
+    fn show_drape_in_title(&self, demo: DrapeDemo) {
+        self.show_in_title("draping", &format!("{demo} ({})", self.viewer.cloth_solver()));
     }
 
     /// Replaces the drape demo being shown, if any, with `change(demo)`.

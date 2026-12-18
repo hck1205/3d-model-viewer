@@ -25,7 +25,10 @@ fn main() -> anyhow::Result<()> {
         Content::Model(path) => {
             Startup::Garment(drape_assets::load_gltf(path).with_context(|| format!("loading {}", path.display()))?)
         }
-        Content::Drape(demo) => Startup::Drape(*demo),
+        Content::Drape { demo, solver } => Startup::Drape {
+            demo: *demo,
+            solver: *solver,
+        },
     };
 
     let event_loop = EventLoop::new().context("creating the event loop")?;

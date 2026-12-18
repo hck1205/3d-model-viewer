@@ -13,6 +13,7 @@ drape-core = { path = "crates/drape-core" }
 drape-assets = { path = "crates/drape-assets" }
 drape-render = { path = "crates/drape-render" }
 drape-sim = { path = "crates/drape-sim" }
+drape-sim-gpu = { path = "crates/drape-sim-gpu" }
 drape-viewer = { path = "crates/drape-viewer" }
 
 anyhow = "1"

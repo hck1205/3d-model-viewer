@@ -3,8 +3,8 @@ use glam::{Vec3, Vec3A};
 use super::contacts::{ContactSettings, resolve_contacts};
 use super::distance::DistanceConstraints;
 use super::particles::Particles;
-use super::phase::Phase;
-use super::rest_detector::RestDetector;
+use super::progress::SimulationProgress;
+use super::rest_detector::{RestCheck, max_displacement};
 use super::stitches::Stitches;
 use crate::{Body, ClothMesh, Fabric, SewnGarment, SimulationSettings, Topology};
 
@@ -20,8 +20,24 @@ pub struct ClothSimulation {
     body: Body,
     contact: ContactSettings,
     settings: SimulationSettings,
-    rest: RestDetector,
-    phase: Phase,
+    progress: SimulationProgress,
+    /// Positions at the start of the current rest window.
+    window_start: Vec<Vec3A>,
+}
+
+/// The model a [`ClothSimulation`] runs, for other solver backends (such as
+/// a GPU solver) to reproduce it exactly.
+#[derive(Debug, Clone, Copy)]
+pub struct SimulationParts<'a> {
+    pub initial_positions: &'a [Vec3A],
+    /// Zero for pinned particles.
+    pub inverse_masses: &'a [f32],
+    pub stretch: &'a DistanceConstraints,
+    pub bending: &'a DistanceConstraints,
+    pub stitches: &'a Stitches,
+    pub body: &'a Body,
+    pub friction: f32,
+    pub settings: &'a SimulationSettings,
 }
 
 impl ClothSimulation {
@@ -42,9 +58,9 @@ impl ClothSimulation {
                 thickness: settings.thickness,
                 friction: fabric.friction,
             },
-            rest: RestDetector::new(settings.rest_speed, settings.rest_duration, settings.max_duration),
+            progress: SimulationProgress::new(&settings, false),
+            window_start: Vec::new(),
             settings,
-            phase: Phase::start(false),
         }
     }
 
@@ -52,14 +68,14 @@ impl ClothSimulation {
     /// sewn shut first, then it drapes. A seamless garment drapes at once.
     pub fn for_garment(garment: &SewnGarment, fabric: Fabric, body: Body, settings: SimulationSettings) -> Self {
         let mut simulation = Self::new(&garment.cloth, fabric, body, settings);
-        simulation.stitches = Stitches::new(garment.stitches.clone());
-        simulation.phase = Phase::start(!simulation.stitches.is_empty());
+        simulation.stitches = Stitches::new(&garment.stitches);
+        simulation.progress = SimulationProgress::new(&settings, !simulation.stitches.is_empty());
         simulation
     }
 
     /// True while seams are still being drawn closed.
     pub fn is_sewing(&self) -> bool {
-        self.phase.is_sewing()
+        self.progress.is_sewing()
     }
 
     /// Advances by `dt` seconds, split into the configured substeps.
@@ -70,19 +86,16 @@ impl ClothSimulation {
         }
         let substeps = self.settings.substeps.max(1);
         let substep = dt / substeps as f32;
-        let gravity = Vec3A::from(self.settings.gravity) * self.phase.gravity_scale(&self.settings);
-        let damping = self.phase.damping(&self.settings);
-
+        let forces = self.progress.forces(&self.settings);
         for _ in 0..substeps {
-            self.substep(substep, gravity, damping);
+            self.substep(substep, forces.gravity, forces.damping);
         }
-        // Rest is judged only once the garment hangs freely, not while sewing.
-        if !self.is_sewing() {
-            self.rest.observe(&self.particles.positions, dt);
-        }
+
         let (stitches, positions, thickness) = (&self.stitches, &self.particles.positions, self.settings.thickness);
-        self.phase
-            .advance(dt, &self.settings, || stitches.widest_gap(positions) < thickness);
+        let rest_check = self
+            .progress
+            .finish_step(dt, &self.settings, || stitches.widest_gap(positions) < thickness);
+        self.answer(rest_check);
     }
 
     /// One XPBD substep.
@@ -108,16 +121,28 @@ impl ClothSimulation {
         particles.update_velocities(dt, damping);
     }
 
+    fn answer(&mut self, rest_check: RestCheck) {
+        let positions = &self.particles.positions;
+        match rest_check {
+            RestCheck::Continue => {}
+            RestCheck::Snapshot => self.window_start.clone_from(positions),
+            RestCheck::MeasureAndSnapshot { seconds } => {
+                self.progress
+                    .conclude_rest_window(max_displacement(&self.window_start, positions), seconds);
+                self.window_start.clone_from(positions);
+            }
+        }
+    }
+
     /// True once the cloth has settled (or the time limit has passed).
     pub fn is_at_rest(&self) -> bool {
-        self.rest.is_at_rest()
+        self.progress.is_at_rest()
     }
 
     /// Puts the cloth back where it started, motionless.
     pub fn reset(&mut self) {
         self.particles.reset_to(&self.initial_positions);
-        self.rest.reset();
-        self.phase = Phase::start(!self.stitches.is_empty());
+        self.progress.reset();
     }
 
     pub fn positions(&self) -> impl ExactSizeIterator<Item = Vec3> + '_ {
@@ -131,6 +156,20 @@ impl ClothSimulation {
     /// Stretch, bending and stitch constraints solved per substep.
     pub fn constraint_count(&self) -> usize {
         self.stretch.len() + self.bending.len() + self.stitches.len()
+    }
+
+    /// What this simulation is made of, for other solver backends.
+    pub fn parts(&self) -> SimulationParts<'_> {
+        SimulationParts {
+            initial_positions: &self.initial_positions,
+            inverse_masses: &self.particles.inverse_masses,
+            stretch: &self.stretch,
+            bending: &self.bending,
+            stitches: &self.stitches,
+            body: &self.body,
+            friction: self.contact.friction,
+            settings: &self.settings,
+        }
     }
 
     /// The widest seam gap still open, in metres (zero without stitches).

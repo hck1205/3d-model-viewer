@@ -7,7 +7,7 @@ mod sampler;
 mod shared;
 mod texture;
 
-pub use geometry::{PrimitiveRange, SceneGeometry};
+pub use geometry::{PrimitiveRange, SceneGeometry, VertexSlot};
 pub use materials::GpuMaterial;
 pub use objects::ObjectBuffer;
 use sampler::create_material_sampler;

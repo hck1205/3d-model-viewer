@@ -23,12 +23,11 @@ pub fn mesh_pattern(pattern: &Pattern, spacing: f32, edge_segments: &[u32]) -> P
     let (mut points, edge_vertices) = outline_points(pattern, edge_segments);
     points.extend(interior_points(pattern, spacing));
 
-    let mut triangles: Vec<[u32; 3]> = delaunay::triangulate(&points)
+    let indices = delaunay::triangulate(&points)
         .into_iter()
         .filter(|triangle| pattern.contains(centroid(&points, triangle)))
+        .flatten()
         .collect();
-    sort_into_rows(&mut triangles, &points, spacing);
-    let indices = triangles.into_iter().flatten().collect();
     PatternMesh {
         points,
         indices,
@@ -74,24 +73,6 @@ fn interior_points(pattern: &Pattern, spacing: f32) -> impl Iterator<Item = Vec2
             (0..columns).map(move |column| min + Vec2::new(column as f32 * spacing + shift, row as f32 * row_height))
         })
         .filter(move |&point| pattern.contains(point) && pattern.distance_to_outline(point) > spacing * 0.6)
-}
-
-/// Orders triangles in rows, bottom to top and left to right within a row.
-///
-/// The solver makes a single Gauss–Seidel pass over the edges per substep,
-/// in the order the triangles list them. Delaunay output is scattered over
-/// the piece, and in that order corrections barely propagate: the leftover
-/// error turns into velocity and crumpled cloth never stops crawling.
-/// Neighbouring edges in sequence, as in a grid, settle it.
-fn sort_into_rows(triangles: &mut [[u32; 3]], points: &[Vec2], spacing: f32) {
-    let row_and_x = |triangle: &[u32; 3]| {
-        let center = centroid(points, triangle);
-        ((center.y / spacing).floor() as i32, center.x)
-    };
-    triangles.sort_by(|a, b| {
-        let ((row_a, x_a), (row_b, x_b)) = (row_and_x(a), row_and_x(b));
-        row_a.cmp(&row_b).then(x_a.total_cmp(&x_b))
-    });
 }
 
 fn centroid(points: &[Vec2], triangle: &[u32; 3]) -> Vec2 {
@@ -214,16 +195,6 @@ mod tests {
         let mesh = mesh(&l_shape(), 0.02);
         let used: HashSet<u32> = mesh.indices.iter().copied().collect();
         assert_eq!(used.len(), mesh.points.len());
-    }
-
-    #[test]
-    fn triangles_are_listed_in_rows_from_the_bottom() {
-        let mesh = mesh(&rectangle(0.5, 0.5), 0.05);
-        let rows: Vec<i32> = triangles(&mesh)
-            .iter()
-            .map(|triangle| (centroid(&mesh.points, triangle).y / 0.05).floor() as i32)
-            .collect();
-        assert!(rows.is_sorted(), "{rows:?}");
     }
 
     #[test]

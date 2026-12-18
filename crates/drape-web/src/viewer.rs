@@ -1,5 +1,5 @@
 use drape_core::scene::ColorwayId;
-use drape_viewer::{DemoGarment, DrapeDemo, FabricPreset, GarmentViewer, RenderSettings, SurfaceTarget};
+use drape_viewer::{ClothSolver, DemoGarment, DrapeDemo, FabricPreset, GarmentViewer, RenderSettings, SurfaceTarget};
 use glam::Vec2;
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlCanvasElement;
@@ -60,6 +60,26 @@ impl DrapeViewer {
             .iter()
             .map(|garment| garment.name().to_owned())
             .collect()
+    }
+
+    /// Where cloth is simulated: `"gpu"` or `"cpu"`.
+    #[wasm_bindgen(js_name = clothSolver)]
+    pub fn cloth_solver(&self) -> String {
+        self.viewer.cloth_solver().name().to_owned()
+    }
+
+    /// Simulates cloth on `solver` (see [`cloth_solvers`](Self::cloth_solvers));
+    /// a running drape demo starts over on it.
+    #[wasm_bindgen(js_name = setClothSolver)]
+    pub fn set_cloth_solver(&mut self, solver: &str) -> Result<(), JsError> {
+        self.viewer.set_cloth_solver(solver.parse()?);
+        Ok(())
+    }
+
+    /// Solver names accepted by `setClothSolver`.
+    #[wasm_bindgen(js_name = clothSolvers)]
+    pub fn cloth_solvers() -> Vec<String> {
+        ClothSolver::ALL.iter().map(|solver| solver.name().to_owned()).collect()
     }
 
     /// Fabric names accepted by `loadDrapeDemo`.
