@@ -35,7 +35,12 @@ fn provided_normals_are_kept() {
     fixture.scene(&[node]);
 
     let scene = fixture.load().unwrap();
-    assert!(scene.meshes[0].primitives[0].vertices.iter().all(|v| v.normal == [0.0, 0.0, -1.0]));
+    assert!(
+        scene.meshes[0].primitives[0]
+            .vertices
+            .iter()
+            .all(|v| v.normal == [0.0, 0.0, -1.0])
+    );
 }
 
 #[test]
@@ -47,14 +52,23 @@ fn texture_coordinates_are_imported() {
     let node = fixture.node(json!({ "mesh": mesh }));
     fixture.scene(&[node]);
 
-    let uvs: Vec<[f32; 2]> = fixture.load().unwrap().meshes[0].primitives[0].vertices.iter().map(|v| v.uv).collect();
+    let uvs: Vec<[f32; 2]> = fixture.load().unwrap().meshes[0].primitives[0]
+        .vertices
+        .iter()
+        .map(|v| v.uv)
+        .collect();
     assert_eq!(uvs, [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]);
 }
 
 #[test]
 fn missing_texture_coordinates_default_to_zero() {
     let scene = GltfFixture::single_triangle(json!({})).load().unwrap();
-    assert!(scene.meshes[0].primitives[0].vertices.iter().all(|v| v.uv == [0.0, 0.0]));
+    assert!(
+        scene.meshes[0].primitives[0]
+            .vertices
+            .iter()
+            .all(|v| v.uv == [0.0, 0.0])
+    );
 }
 
 #[test]
@@ -99,10 +113,16 @@ fn primitive_without_positions_is_rejected_by_validation() {
     fixture.scene(&[node]);
 
     let result = fixture.load();
-    assert!(matches!(result, Err(AssetError::Gltf(gltf::Error::Validation(_)))), "{result:?}");
+    assert!(
+        matches!(result, Err(AssetError::Gltf(gltf::Error::Validation(_)))),
+        "{result:?}"
+    );
 }
 
 #[test]
 fn malformed_input_is_reported_as_a_gltf_error() {
-    assert!(matches!(drape_assets::load_gltf_from_bytes(b"not gltf"), Err(AssetError::Gltf(_))));
+    assert!(matches!(
+        drape_assets::load_gltf_from_bytes(b"not gltf"),
+        Err(AssetError::Gltf(_))
+    ));
 }

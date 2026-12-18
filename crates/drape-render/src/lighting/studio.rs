@@ -86,6 +86,10 @@ mod tests {
     fn three_point_rig_has_key_fill_and_rim() {
         let rig = StudioLighting::three_point();
         assert_eq!(rig.lights.len(), 3);
-        assert!(rig.lights.iter().all(|light| (light.direction_to_light.length() - 1.0).abs() < 1e-5));
+        assert!(
+            rig.lights
+                .iter()
+                .all(|light| (light.direction_to_light.length() - 1.0).abs() < 1e-5)
+        );
     }
 }

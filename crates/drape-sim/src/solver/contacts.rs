@@ -79,7 +79,10 @@ mod tests {
 
     #[test]
     fn frictionless_contact_keeps_tangential_motion() {
-        let frictionless = ContactSettings { friction: 0.0, ..SETTINGS };
+        let frictionless = ContactSettings {
+            friction: 0.0,
+            ..SETTINGS
+        };
         let resolved = resolve(Vec3A::new(0.0, 0.01, 0.0), Vec3A::new(0.3, -0.05, 0.0), frictionless);
         assert_eq!(resolved.x, 0.3);
     }

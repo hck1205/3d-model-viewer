@@ -28,9 +28,17 @@ pub struct BindGroupLayouts {
 impl BindGroupLayouts {
     pub fn new(device: &wgpu::Device) -> Self {
         Self {
-            frame: create_layout(device, "frame layout", &[uniform_entry(0, size_of::<FrameUniforms>(), false)]),
+            frame: create_layout(
+                device,
+                "frame layout",
+                &[uniform_entry(0, size_of::<FrameUniforms>(), false)],
+            ),
             material: create_layout(device, "material layout", &material_entries()),
-            object: create_layout(device, "object layout", &[uniform_entry(0, size_of::<ObjectUniforms>(), true)]),
+            object: create_layout(
+                device,
+                "object layout",
+                &[uniform_entry(0, size_of::<ObjectUniforms>(), true)],
+            ),
         }
     }
 }

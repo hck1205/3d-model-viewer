@@ -28,7 +28,12 @@ impl FallbackTextures {
     }
 }
 
-fn create_solid(device: &wgpu::Device, queue: &wgpu::Queue, rgba: [u8; 4], format: wgpu::TextureFormat) -> wgpu::TextureView {
+fn create_solid(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    rgba: [u8; 4],
+    format: wgpu::TextureFormat,
+) -> wgpu::TextureView {
     let size = wgpu::Extent3d {
         width: 1,
         height: 1,

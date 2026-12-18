@@ -17,7 +17,11 @@ struct GpuUvTransform {
 
 impl From<UvTransform> for GpuUvTransform {
     fn from(transform: UvTransform) -> Self {
-        let [x_axis, y_axis, translation] = [transform.0.matrix2.x_axis, transform.0.matrix2.y_axis, transform.0.translation];
+        let [x_axis, y_axis, translation] = [
+            transform.0.matrix2.x_axis,
+            transform.0.matrix2.y_axis,
+            transform.0.translation,
+        ];
         Self {
             row0: [x_axis.x, y_axis.x, translation.x, 0.0],
             row1: [x_axis.y, y_axis.y, translation.y, 0.0],

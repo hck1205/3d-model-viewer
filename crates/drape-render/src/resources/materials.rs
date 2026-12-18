@@ -39,10 +39,15 @@ impl GpuMaterial {
             binding: MaterialBindings::UNIFORMS,
             resource: uniforms.as_entire_binding(),
         }];
-        entries.extend(TextureChannel::ALL.iter().zip(views).map(|(&channel, view)| wgpu::BindGroupEntry {
-            binding: MaterialBindings::texture(channel),
-            resource: wgpu::BindingResource::TextureView(view),
-        }));
+        entries.extend(
+            TextureChannel::ALL
+                .iter()
+                .zip(views)
+                .map(|(&channel, view)| wgpu::BindGroupEntry {
+                    binding: MaterialBindings::texture(channel),
+                    resource: wgpu::BindingResource::TextureView(view),
+                }),
+        );
         entries.push(wgpu::BindGroupEntry {
             binding: MaterialBindings::SAMPLER,
             resource: wgpu::BindingResource::Sampler(&shared.sampler),

@@ -38,7 +38,11 @@ impl GpuScene {
         let device = &gpu.device;
         let texture_views = shared.texture_uploader.upload_all(device, &gpu.queue, &scene.textures);
         let geometry = SceneGeometry::new(device, &scene.meshes);
-        let transforms: Vec<Mat4> = scene.instances.iter().map(|instance| instance.world_transform).collect();
+        let transforms: Vec<Mat4> = scene
+            .instances
+            .iter()
+            .map(|instance| instance.world_transform)
+            .collect();
         let objects = ObjectBuffer::new(device, &shared.layouts.object, &transforms);
 
         Self {

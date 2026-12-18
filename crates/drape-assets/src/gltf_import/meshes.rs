@@ -94,7 +94,11 @@ fn interleave(positions: &[Vec3], normals: &[Vec3], uvs: &[[f32; 2]]) -> Vec<Ver
 }
 
 fn material_binding(primitive: &gltf::Primitive, default_material: MaterialId) -> MaterialBinding {
-    let to_id = |material: gltf::Material| material.index().map_or(default_material, |index| MaterialId(index as u32));
+    let to_id = |material: gltf::Material| {
+        material
+            .index()
+            .map_or(default_material, |index| MaterialId(index as u32))
+    };
 
     let overrides = primitive
         .mappings()

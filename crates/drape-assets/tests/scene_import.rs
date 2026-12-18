@@ -20,7 +20,8 @@ fn fixture_with_mesh() -> (GltfFixture, usize) {
 fn child_transforms_are_composed_with_their_parents() {
     let (mut fixture, mesh) = fixture_with_mesh();
     let child = fixture.node(json!({ "mesh": mesh, "translation": [0.0, 1.0, 0.0] }));
-    let parent = fixture.node(json!({ "children": [child], "translation": [10.0, 0.0, 0.0], "scale": [2.0, 2.0, 2.0] }));
+    let parent =
+        fixture.node(json!({ "children": [child], "translation": [10.0, 0.0, 0.0], "scale": [2.0, 2.0, 2.0] }));
     fixture.scene(&[parent]);
 
     let instance = fixture.load().unwrap().instances[0];
@@ -76,7 +77,9 @@ fn the_first_scene_is_used_when_none_is_declared() {
     fixture.scene(&[first]);
     fixture.scene(&[second]);
 
-    let origin = fixture.load().unwrap().instances[0].world_transform.transform_point3(Vec3::ZERO);
+    let origin = fixture.load().unwrap().instances[0]
+        .world_transform
+        .transform_point3(Vec3::ZERO);
     assert_eq!(origin, Vec3::new(3.0, 0.0, 0.0));
 }
 
@@ -100,7 +103,10 @@ fn material_variants_become_colorways() {
     let mesh = fixture.mesh(vec![primitive]);
     let node = fixture.node(json!({ "mesh": mesh }));
     fixture.scene(&[node]);
-    fixture.set_root_extension("KHR_materials_variants", json!({ "variants": [{ "name": "Navy" }, { "name": "Olive" }] }));
+    fixture.set_root_extension(
+        "KHR_materials_variants",
+        json!({ "variants": [{ "name": "Navy" }, { "name": "Olive" }] }),
+    );
 
     let scene = fixture.load().unwrap();
     assert_eq!(scene.colorways, ["Navy", "Olive"]);

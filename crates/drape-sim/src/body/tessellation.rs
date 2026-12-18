@@ -46,7 +46,8 @@ fn capsule_mesh(start: Vec3, end: Vec3, radius: f32, detail: u32) -> SurfaceMesh
                 );
                 let normal = orientation * direction;
                 mesh.normals.push(normal);
-                mesh.positions.push(start + orientation * Vec3::Y * axis_offset + normal * radius);
+                mesh.positions
+                    .push(start + orientation * Vec3::Y * axis_offset + normal * radius);
             }
         }
     }
@@ -57,7 +58,8 @@ fn capsule_mesh(start: Vec3, end: Vec3, radius: f32, detail: u32) -> SurfaceMesh
         for segment in 0..segments {
             let a = ring * columns + segment;
             let (above, next, above_next) = (a + columns, a + 1, a + columns + 1);
-            mesh.indices.extend_from_slice(&[a, above, next, next, above, above_next]);
+            mesh.indices
+                .extend_from_slice(&[a, above, next, next, above, above_next]);
         }
     }
     mesh
@@ -105,7 +107,10 @@ mod tests {
 
     #[test]
     fn normals_are_unit_length() {
-        let sphere = Collider::Sphere { center: Vec3A::ZERO, radius: 2.0 };
+        let sphere = Collider::Sphere {
+            center: Vec3A::ZERO,
+            radius: 2.0,
+        };
         let mesh = tessellate(&sphere, 8).unwrap();
         assert!(mesh.normals.iter().all(|n| n.is_normalized()));
         assert_eq!(mesh.normals.len(), mesh.positions.len());

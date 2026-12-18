@@ -17,8 +17,8 @@ impl RenderTargets {
             height: size.1,
             depth_or_array_layers: 1,
         };
-        let msaa_color = (sample_count > 1)
-            .then(|| create_attachment(device, "msaa color", extent, color_format, sample_count));
+        let msaa_color =
+            (sample_count > 1).then(|| create_attachment(device, "msaa color", extent, color_format, sample_count));
         let depth = create_attachment(device, "depth", extent, DEPTH_FORMAT, sample_count);
 
         Self {

@@ -92,8 +92,14 @@ mod tests {
         let scene = Scene {
             meshes: vec![unit_triangle_mesh()],
             instances: vec![
-                Instance { mesh: MeshId(0), world_transform: Mat4::IDENTITY },
-                Instance { mesh: MeshId(0), world_transform: Mat4::from_translation(Vec3::new(5.0, 0.0, 0.0)) },
+                Instance {
+                    mesh: MeshId(0),
+                    world_transform: Mat4::IDENTITY,
+                },
+                Instance {
+                    mesh: MeshId(0),
+                    world_transform: Mat4::from_translation(Vec3::new(5.0, 0.0, 0.0)),
+                },
             ],
             ..Scene::default()
         };

@@ -96,14 +96,22 @@ mod tests {
 
     #[test]
     fn opaque_draws_are_grouped_by_material() {
-        let order = sorted(vec![command(false, 2, 0.0), command(false, 1, 0.0), command(false, 2, 0.0)]);
+        let order = sorted(vec![
+            command(false, 2, 0.0),
+            command(false, 1, 0.0),
+            command(false, 2, 0.0),
+        ]);
         let materials: Vec<u32> = order.iter().map(|c| c.material.0).collect();
         assert_eq!(materials, [1, 2, 2]);
     }
 
     #[test]
     fn blended_draws_go_back_to_front() {
-        let order = sorted(vec![command(true, 0, 1.0), command(true, 0, 9.0), command(true, 0, 4.0)]);
+        let order = sorted(vec![
+            command(true, 0, 1.0),
+            command(true, 0, 9.0),
+            command(true, 0, 4.0),
+        ]);
         let distances: Vec<f32> = order.iter().map(|c| c.distance_squared).collect();
         assert_eq!(distances, [9.0, 4.0, 1.0]);
     }

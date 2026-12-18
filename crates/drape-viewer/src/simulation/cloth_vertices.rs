@@ -36,17 +36,18 @@ impl ClothVertices {
         compute_smooth_normals_into(&self.positions, &self.indices, &mut self.normals);
 
         self.vertices.clear();
-        self.vertices.extend(
-            self.positions
-                .iter()
-                .zip(&self.normals)
-                .zip(&self.uvs)
-                .map(|((position, normal), uv)| Vertex {
-                    position: position.to_array(),
-                    normal: normal.to_array(),
-                    uv: uv.to_array(),
-                }),
-        );
+        self.vertices
+            .extend(
+                self.positions
+                    .iter()
+                    .zip(&self.normals)
+                    .zip(&self.uvs)
+                    .map(|((position, normal), uv)| Vertex {
+                        position: position.to_array(),
+                        normal: normal.to_array(),
+                        uv: uv.to_array(),
+                    }),
+            );
     }
 
     pub fn vertices(&self) -> &[Vertex] {
@@ -72,7 +73,12 @@ mod tests {
     fn rest_shape_is_flat_and_faces_up() {
         let cloth = ClothVertices::new(&sheet());
         assert_eq!(cloth.vertices().len(), 9);
-        assert!(cloth.vertices().iter().all(|v| Vec3::from(v.normal).abs_diff_eq(Vec3::Y, 1e-6)));
+        assert!(
+            cloth
+                .vertices()
+                .iter()
+                .all(|v| Vec3::from(v.normal).abs_diff_eq(Vec3::Y, 1e-6))
+        );
     }
 
     #[test]
@@ -82,7 +88,13 @@ mod tests {
         cloth.update(mesh.positions.iter().map(|p| *p + Vec3::Y));
 
         assert!(cloth.vertices().iter().all(|v| v.position[1] == 1.0));
-        assert!(cloth.vertices().iter().map(|v| v.uv).eq(mesh.uvs.iter().map(|uv| uv.to_array())));
+        assert!(
+            cloth
+                .vertices()
+                .iter()
+                .map(|v| v.uv)
+                .eq(mesh.uvs.iter().map(|uv| uv.to_array()))
+        );
     }
 
     #[test]

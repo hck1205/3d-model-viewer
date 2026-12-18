@@ -38,7 +38,11 @@ impl SceneGeometry {
                 // COPY_DST: simulated cloth rewrites its vertices in place.
                 wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
             ),
-            index_buffer: create("scene indices", bytemuck::cast_slice(&packed.indices), wgpu::BufferUsages::INDEX),
+            index_buffer: create(
+                "scene indices",
+                bytemuck::cast_slice(&packed.indices),
+                wgpu::BufferUsages::INDEX,
+            ),
             ranges: packed.ranges,
             vertex_counts: vertex_counts(meshes),
         }
@@ -69,7 +73,12 @@ impl SceneGeometry {
 fn vertex_counts(meshes: &[Mesh]) -> Vec<Vec<u32>> {
     meshes
         .iter()
-        .map(|mesh| mesh.primitives.iter().map(|primitive| primitive.vertices.len() as u32).collect())
+        .map(|mesh| {
+            mesh.primitives
+                .iter()
+                .map(|primitive| primitive.vertices.len() as u32)
+                .collect()
+        })
         .collect()
 }
 

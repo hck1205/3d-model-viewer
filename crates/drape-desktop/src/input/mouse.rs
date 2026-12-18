@@ -79,7 +79,10 @@ mod tests {
         let mut mouse = MouseController::default();
         mouse.on_cursor_moved(at(10.0, 10.0));
         mouse.on_button(MouseButton::Left, ElementState::Pressed);
-        assert_eq!(mouse.on_cursor_moved(at(13.0, 6.0)), Some(CameraGesture::Orbit(Vec2::new(3.0, -4.0))));
+        assert_eq!(
+            mouse.on_cursor_moved(at(13.0, 6.0)),
+            Some(CameraGesture::Orbit(Vec2::new(3.0, -4.0)))
+        );
     }
 
     #[test]
@@ -87,7 +90,10 @@ mod tests {
         let mut mouse = MouseController::default();
         mouse.on_cursor_moved(at(0.0, 0.0));
         mouse.on_button(MouseButton::Right, ElementState::Pressed);
-        assert!(matches!(mouse.on_cursor_moved(at(1.0, 0.0)), Some(CameraGesture::Pan(_))));
+        assert!(matches!(
+            mouse.on_cursor_moved(at(1.0, 0.0)),
+            Some(CameraGesture::Pan(_))
+        ));
     }
 
     #[test]

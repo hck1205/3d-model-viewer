@@ -60,7 +60,10 @@ fn mask_mode_without_cutoff_uses_one_half() {
 
 #[test]
 fn blend_mode_is_imported() {
-    assert_eq!(import_material(json!({ "alphaMode": "BLEND" })).alpha_mode, AlphaMode::Blend);
+    assert_eq!(
+        import_material(json!({ "alphaMode": "BLEND" })).alpha_mode,
+        AlphaMode::Blend
+    );
 }
 
 #[test]

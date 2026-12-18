@@ -81,7 +81,12 @@ pub struct UnknownFabric(pub String);
 impl fmt::Display for UnknownFabric {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names: Vec<_> = FabricPreset::ALL.iter().map(|preset| preset.name()).collect();
-        write!(formatter, "unknown fabric \"{}\" (expected one of: {})", self.0, names.join(", "))
+        write!(
+            formatter,
+            "unknown fabric \"{}\" (expected one of: {})",
+            self.0,
+            names.join(", ")
+        )
     }
 }
 
@@ -121,7 +126,10 @@ mod tests {
     #[test]
     fn unknown_names_list_the_alternatives() {
         let error = "wool".parse::<FabricPreset>().unwrap_err();
-        assert_eq!(error.to_string(), "unknown fabric \"wool\" (expected one of: silk, cotton, denim)");
+        assert_eq!(
+            error.to_string(),
+            "unknown fabric \"wool\" (expected one of: silk, cotton, denim)"
+        );
     }
 
     #[test]

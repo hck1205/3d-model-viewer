@@ -36,7 +36,9 @@ fn convert_one(material: &gltf::Material, textures: &mut TextureRegistry) -> Res
         metallic: pbr.metallic_factor(),
         roughness: pbr.roughness_factor(),
         normal_scale: material.normal_texture().map_or(1.0, |normal| normal.scale()),
-        occlusion_strength: material.occlusion_texture().map_or(1.0, |occlusion| occlusion.strength()),
+        occlusion_strength: material
+            .occlusion_texture()
+            .map_or(1.0, |occlusion| occlusion.strength()),
         emissive: Vec3::from(material.emissive_factor()) * emissive_strength,
         alpha_mode: alpha_mode(material),
         double_sided: material.double_sided(),
@@ -59,7 +61,11 @@ fn convert_textures(material: &gltf::Material, registry: &mut TextureRegistry) -
     let pbr = material.pbr_metallic_roughness();
     Ok(MaterialTextures {
         base_color: slot(registry, pbr.base_color_texture(), TextureChannel::BaseColor)?,
-        metallic_roughness: slot(registry, pbr.metallic_roughness_texture(), TextureChannel::MetallicRoughness)?,
+        metallic_roughness: slot(
+            registry,
+            pbr.metallic_roughness_texture(),
+            TextureChannel::MetallicRoughness,
+        )?,
         normal: slot(registry, material.normal_texture(), TextureChannel::Normal)?,
         occlusion: slot(registry, material.occlusion_texture(), TextureChannel::Occlusion)?,
         emissive: slot(registry, material.emissive_texture(), TextureChannel::Emissive)?,

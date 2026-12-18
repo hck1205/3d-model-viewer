@@ -25,6 +25,9 @@ mod tests {
             projection: Mat4::from_scale(Vec3::splat(2.0)),
             eye: Vec3::ZERO,
         };
-        assert_eq!(camera.view_projection().transform_point3(Vec3::ZERO), Vec3::new(2.0, 0.0, 0.0));
+        assert_eq!(
+            camera.view_projection().transform_point3(Vec3::ZERO),
+            Vec3::new(2.0, 0.0, 0.0)
+        );
     }
 }

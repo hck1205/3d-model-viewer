@@ -17,7 +17,12 @@ impl TextureUploader {
     }
 
     /// Uploads every texture with a single command submission.
-    pub fn upload_all(&self, device: &wgpu::Device, queue: &wgpu::Queue, textures: &[Texture]) -> Vec<wgpu::TextureView> {
+    pub fn upload_all(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        textures: &[Texture],
+    ) -> Vec<wgpu::TextureView> {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("texture upload"),
         });

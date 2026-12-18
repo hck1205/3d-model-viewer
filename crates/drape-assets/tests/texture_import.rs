@@ -35,7 +35,8 @@ fn colour_maps_are_srgb_and_data_maps_are_linear() {
     });
     let maps = textures_of_first_material(&scene);
 
-    let color_space = |slot: Option<drape_core::material::TextureSlot>| scene.textures[slot.unwrap().texture.0 as usize].color_space;
+    let color_space =
+        |slot: Option<drape_core::material::TextureSlot>| scene.textures[slot.unwrap().texture.0 as usize].color_space;
     assert_eq!(color_space(maps.base_color), ColorSpace::Srgb);
     assert_eq!(color_space(maps.normal), ColorSpace::Linear);
 }
@@ -78,7 +79,10 @@ fn texture_without_transform_uses_identity() {
         let texture = fixture.texture();
         json!({ "pbrMetallicRoughness": { "baseColorTexture": { "index": texture } } })
     });
-    assert_eq!(textures_of_first_material(&scene).base_color.unwrap().uv_transform, UvTransform::IDENTITY);
+    assert_eq!(
+        textures_of_first_material(&scene).base_color.unwrap().uv_transform,
+        UvTransform::IDENTITY
+    );
 }
 
 #[test]

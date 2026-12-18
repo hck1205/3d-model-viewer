@@ -54,7 +54,10 @@ impl Body {
 
     /// Render meshes for every finite collider (the floor is left out).
     pub fn surface_meshes(&self, detail: u32) -> Vec<SurfaceMesh> {
-        self.colliders.iter().filter_map(|collider| tessellate(collider, detail)).collect()
+        self.colliders
+            .iter()
+            .filter_map(|collider| tessellate(collider, detail))
+            .collect()
     }
 }
 
@@ -82,7 +85,10 @@ mod tests {
     fn deepest_contact_is_reported() {
         let body = Body::new(vec![
             Collider::floor(),
-            Collider::Sphere { center: Vec3A::new(0.0, -0.5, 0.0), radius: 1.0 },
+            Collider::Sphere {
+                center: Vec3A::new(0.0, -0.5, 0.0),
+                radius: 1.0,
+            },
         ]);
         let mut point = Vec3A::new(0.0, 0.0, 0.0);
         let contact = body.push_out(&mut point, 0.0).unwrap();

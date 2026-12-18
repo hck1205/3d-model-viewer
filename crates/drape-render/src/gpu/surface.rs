@@ -39,7 +39,11 @@ impl SurfaceState {
             present_mode: wgpu::PresentMode::AutoVsync,
             desired_maximum_frame_latency: 2,
             alpha_mode: capabilities.alpha_modes[0],
-            view_formats: if view_format == format { vec![] } else { vec![view_format] },
+            view_formats: if view_format == format {
+                vec![]
+            } else {
+                vec![view_format]
+            },
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(device, &config);
